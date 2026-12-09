@@ -3985,3 +3985,49 @@ pkPrep=function(area){return `<div class="pkpanel">${pkButton('+ New checklist f
 function studioMoveBack(h){let doc=new DOMParser().parseFromString(h,'text/html');for(let hero of doc.querySelectorAll('.pkhero,.a33hero')){let next=hero.nextElementSibling;if(next?.matches('button')&&next.textContent.trim().startsWith('←')){let wrap=doc.createElement('div');wrap.className='pkback';hero.before(wrap);wrap.append(next)}else{let parent=hero.parentElement;let head=parent.querySelector(':scope > .heading');let back=head&&[...head.querySelectorAll('button')].find(b=>b.textContent.trim().startsWith('←'));if(back){let wrap=doc.createElement('div');wrap.className='pkback';hero.before(wrap);wrap.append(back)}}}return doc.body.innerHTML}
 const studioWork=workSection,studioGoals=goalsSection;workSection=function(){return studioMoveBack(studioWork())};goalsSection=function(){return studioMoveBack(studioGoals())};render();
 </script>
+
+<style id="royal-centered-tiles">
+.royal-unpaired-tile {
+  grid-column: 1 / -1 !important;
+  justify-self: center !important;
+  width: var(--royal-tile-width) !important;
+  box-sizing: border-box !important;
+  min-width: 0 !important;
+}
+</style>
+<script id="royal-centered-tiles-script">
+(function(){
+  const selectors = '.a34grid,.pkgrid,.royal-doors,.goals-grid,.travel-tile-grid,.nutrition-tile-grid,.finance-grid,.pet-grid,.family-tools,.r3-tiles,.cosmic-grid,.cq-grid,.r28grid,.f39grid,.rs-grid,.rc2-grid,.royal-modules,.qos-widgets,.debt-action-grid,.wm-actions,.wm-views,.rf-actions';
+  let queued=false;
+  function centerTiles(){
+    queued=false;
+    const grids=[...document.querySelectorAll(selectors)];
+    for(const grid of grids){
+      for(const child of grid.children){
+        if(child.classList.contains('royal-unpaired-tile')){
+          child.classList.remove('royal-unpaired-tile');
+          child.style.removeProperty('--royal-tile-width');
+        }
+      }
+      const css=getComputedStyle(grid);
+      if(css.display!=='grid'||css.gridTemplateColumns.trim().split(/\s+/).length!==2)continue;
+      const children=[...grid.children].filter(el=>{const c=getComputedStyle(el);return c.display!=='none'&&c.position!=='absolute'&&c.position!=='fixed'&&el.getClientRects().length;});
+      if(!children.length)continue;
+      const last=children[children.length-1], rect=last.getBoundingClientRect();
+      const tracks=css.gridTemplateColumns.trim().split(/\s+/).map(parseFloat);
+      if(!tracks.every(Number.isFinite)||Math.abs(tracks[0]-tracks[1])>2||rect.width>Math.max(...tracks)+2||rect.width<=0)continue;
+      const prev=children[children.length-2];
+      if(prev&&Math.abs(prev.getBoundingClientRect().top-rect.top)<2)continue;
+      // Preserve explicitly positioned or full-width feature cards.
+      const lc=getComputedStyle(last);
+      if(lc.gridColumnStart!=='auto'||lc.gridColumnEnd!=='auto')continue;
+      last.style.setProperty('--royal-tile-width',tracks[0]+'px');
+      last.classList.add('royal-unpaired-tile');
+    }
+  }
+  function schedule(){if(!queued){queued=true;requestAnimationFrame(centerTiles);}}
+  new MutationObserver(schedule).observe(document.body,{childList:true,subtree:true});
+  window.addEventListener('resize',schedule);
+  schedule();
+})();
+</script>
