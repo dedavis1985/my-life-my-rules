@@ -3361,8 +3361,11 @@ function r61paymentAppointment(r,id,l){
  const appointments=royalWellRows().filter(p=>p.kind==='appointment'&&p.provider===id&&['scheduled','completed'].includes(String(p.status||'Scheduled').toLowerCase()));
  const exact=appointments.filter(p=>p.payment49===r.statusKey);
  if(exact.length)return exact.length===1?exact[0]:null;
- const legacy=appointments.filter(p=>!p.payment49&&p.date===r.occurrenceDate&&l.appointment===p.id);
- return legacy.length===1?legacy[0]:null;
+ if(r.id!==l.fin)return null;
+ const legacy=appointments.filter(p=>!p.payment49&&p.date===r.occurrenceDate);
+ if(legacy.length!==1)return null;
+ const sameDay=fmRows(r.occurrenceDate.slice(0,7)).filter(x=>x.id===l.fin&&!x.skipped&&x.occurrenceDate===r.occurrenceDate);
+ return sameDay.length===1&&sameDay[0].statusKey===r.statusKey?legacy[0]:null;
 }
 function r44items(date){let x=nutritionRead(),end=plus(date,7),out=[];for(let [id,l] of Object.entries(r44links())){if(!r43providers().some(p=>p.id===id))continue;let rows=[];if(l.fin){let start=plus(date,-31);for(let m=start.slice(0,7);m<=end.slice(0,7);m=fmAddMonths(m+'-01',1).slice(0,7))rows.push(...fmRows(m).filter(r=>r.id===l.fin&&!r.skipped&&r.occurrenceDate>=start&&r.occurrenceDate<=end));rows.sort((a,b)=>a.occurrenceDate.localeCompare(b.occurrenceDate));rows=rows.filter(r=>!r61paymentAppointment(r,id,l)&&(!r.posted||r.occurrenceDate>=date||r44done(r.statusKey)));let r=rows.find(r=>!r44done(r.statusKey))||rows.at(-1);if(r)out.push({id, key:r.statusKey,date:r.occurrenceDate,name:r.title,fin:true,paid:r.posted});}if(!out.some(z=>z.id===id)){let i=x.groceries.find(i=>i.id===l.shop),d=i&&wmNext(i);if(i&&d&&d<=end&&wmPending(i,x))out.push({id,key:'shop:'+i.id+'|'+d,date:d,name:i.name,shop:i.id});let p=royalWellRows().find(p=>p.id===l.appointment);if(p&&p.date<=end&&!state.items.some(i=>i.id==='wellness-'+p.id&&i.royal57)&&String(p.status||'Scheduled').toLowerCase()==='scheduled'&&!out.some(z=>z.id===id))out.push({id,key:'appt:'+p.id,date:p.date,name:p.title});}}return out}
 function r44done(key){return !!r42care().sessions.find(s=>s.link44===key)}
@@ -3370,7 +3373,7 @@ function r44row(z){let k=f36e(JSON.stringify(z.key)),id=f36e(JSON.stringify(z.id
 async function r44log(id,key){
  const preset=await r46choose(id);if(preset===null)return;
  if(r44done(key))return;
- const a=r42care(), m=a.members[id], today=iso(new Date()), l=r44links()[id]||{}, f=financeRead(), ap49=royalWellRows().find(p=>key==='appt:'+p.id), paymentKey=ap49?.payment49||(ap49&&l.appointment===ap49.id&&l.fin?fmRows(ap49.date.slice(0,7)).find(r=>r.id===l.fin&&!r.skipped&&r61paymentAppointment(r,id,l)?.id===ap49.id)?.statusKey:null)||key, entry=f.entries.find(e=>paymentKey.startsWith(e.id+'|'));
+ const a=r42care(), m=a.members[id], today=iso(new Date()), l=r44links()[id]||{}, f=financeRead(), ap49=royalWellRows().find(p=>key==='appt:'+p.id), paymentKey=ap49?.payment49||(ap49&&l.fin?fmRows(ap49.date.slice(0,7)).find(r=>r.id===l.fin&&!r.skipped&&r61paymentAppointment(r,id,l)?.id===ap49.id)?.statusKey:null)||key, entry=f.entries.find(e=>paymentKey.startsWith(e.id+'|'));
  const cards=a.cards.filter(c=>(!c.provider||c.provider===id)&&c.balance!==''&&c.balance!=null&&+c.balance>0);
  const vouchers=r47available(id);
  const v=await lifeForm('Complete royal treatment · '+r42provider(id),[['date','Treatment date',today,'date'],['type','Service',preset.name||r43prefs(id).service||''],['duration','Minutes',preset.minutes||60,'number'],['total','Total service cost before tip ($)','','number'],['tip','Tip ($)',0,'number'],['products','Products ($)',0,'number'],['credits','Membership credits used',preset.credits||0,'number'],['covered','Dollar value covered by membership',0,'number'],...cards.map((c,i)=>['gift'+i,c.name+' · available '+f36m(c.balance)+' · amount redeemed',0,'number']),['voucher','Treatment voucher','','select',[['','None'],...vouchers.map(x=>[x.id,x.name+' · '+x.service])]],['voucherAmount','Voucher service coverage ($)',0,'number'],['other','Paid by someone else / complimentary ($)',0,'number'],['therapist','Therapist / stylist',''],['notes','Notes','','textarea'],...((entry||ap49)?[['paid','Confirm personal payment has posted',false,'checkbox']]:[])]);
@@ -3383,18 +3386,19 @@ async function r44log(id,key){
  if(personal<0||(+v.credits>0&&(b===null||+v.credits>b))||(cents(v.covered)>0&&+v.credits===0)||gifts.some(g=>g.amount>cents(a.cards.find(c=>c.id===g.id)?.balance)))return alert('Payment coverage exceeds the total or available credits / gift card balance.');
  if(r44done(key))return;
  const fresh=financeRead();
- if(entry&&(!fresh.entries.some(e=>e.id===entry.id)||fresh.statuses[paymentKey]))return alert('Linked payment is missing or already marked paid. Reconcile it in Finance before logging this treatment.');
+ if(entry&&!fresh.entries.some(e=>e.id===entry.id))return alert('Linked payment is missing. Reconcile it in Finance before logging this treatment.');
+ const alreadyPaid=!!fresh.statuses[paymentKey];
  if(!await mlmrConfirm('Total '+f36m(total/100)+' · Gift cards '+f36m(gift/100)+' · Personal payment '+f36m(personal/100)+(entry?' · Update this linked occurrence only?':' · No linked financial payment will be updated. Continue?')))return;
  if(r44done(key))return;
  if(voucher&&!r47available(id).some(x=>x.id===voucher.id))return alert('Voucher is no longer available.');
  if(ap49&&!entry&&personal>0){if(!r49expense(ap49,personal/100,v.date,true,!!v.paid))return;}
- if(entry){const ff=financeRead();if(ff.statuses[paymentKey]||!ff.entries.some(e=>e.id===entry.id))return alert('Payment changed; reopen checkout.');ff.occurrences[paymentKey]={...ff.occurrences[paymentKey],amount:personal/100,skipped:false};if(v.paid){ff.occurrences[paymentKey].postingDate=v.date;ff.statuses[paymentKey]=true;}if(!financeWrite(ff))return;}
+ if(entry&&!alreadyPaid){const ff=financeRead();if(ff.statuses[paymentKey]||!ff.entries.some(e=>e.id===entry.id))return alert('Payment changed; reopen checkout.');ff.occurrences[paymentKey]={...ff.occurrences[paymentKey],amount:personal/100,skipped:false};if(v.paid){ff.occurrences[paymentKey].postingDate=v.date;ff.statuses[paymentKey]=true;}if(!financeWrite(ff))return;}
  if(m&&+v.credits){if(m.next&&+m.rate>0){let i=0;while(i<1200&&fmAddMonths(m.next,i)<=today)i++;m.next=fmAddMonths(m.next,i)}m.balance=b-+v.credits;m.asOf=today;}
  for(const g of gifts){const c=a.cards.find(c=>c.id===g.id);c.balance=(cents(c.balance)-g.amount)/100;(c.history??=[]).push({date:v.date,amount:g.amount/100});}
  if(voucher){voucher.redeemed=v.date;voucher.used=+v.voucherAmount;voucher.visit=key;}
  a.sessions.push({...v,id:tcUid(),provider:id,link44:key,total:total/100,gift:gift/100,personal:personal/100,giftCards:gifts.map(g=>({...g,amount:g.amount/100}))});
  if(m&&+m.frequency>0)m.reminder=plus(v.date,+m.frequency);if(+r43prefs(id).frequency>0)r43prefs(id).reminder=plus(v.date,+r43prefs(id).frequency);
- const ap=ap49||royalWellRows().find(p=>p.id===l.appointment&&p.date===v.date);if(ap)ap.status='Completed';
+ const ap=ap49||royalWellRows().find(p=>p.id===l.appointment&&p.date===v.date);if(ap){ap.status='Completed';if(entry)ap.payment49=paymentKey;}
  save();render();
 }
 function r44providerPanel(id){let l=r44links()[id]||{};return `<p class="muted">Linked records · ${f36e(financeRead().entries.find(e=>e.id===l.fin)?.title||'No financial schedule')}</p>`+r44items(iso(new Date())).filter(z=>z.id===id).map(r44row).join('')}
