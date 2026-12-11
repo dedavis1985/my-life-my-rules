@@ -4272,3 +4272,15 @@ async function plFoodPurchase(id){let x=nutritionRead(),p=x.cqFuel.plans.find(z=
 const plFav=cq3Favorites;cq3Favorites=function(){return plFav().replace(/(<button[^>]*onclick="rc5QueueFavorite\('([^']+)'\)"[^>]*>Add to shopping<\/button>)/g,(m,tag,id)=>tag+` <button class="btn" onclick="plFoodPurchase('${id}')">Already purchased</button>`)};
 const plShopping=wmShopping;wmShopping=function(){let h=plShopping.apply(this,arguments),missing=nutritionRead().shoppingHistory.filter(z=>!z.financeKey&&!z.method&&+z.cost>0);return (missing.length?`<section class="card"><h3>🧾 Purchases needing review</h3><p>Confirm payment or link an existing transaction. Nothing is posted automatically.</p>${missing.map(z=>`<p>${escapeHtml(z.name)} · ${escapeHtml(z.date||'')} · ${fmMoney(z.cost)} <button class="btn" onclick="plRepair('${z.id}')">Review purchase</button></p>`).join('')}</section>`:'')+h};
 </script>
+
+<style id="career-legacy-layout-polish">
+.pk .career-legacy-page > .pkback {display:flex;justify-content:center;align-items:center;margin:0 0 16px!important;padding:0;}
+.pk .career-legacy-page > .pkback + .a33hero {margin-top:0!important;}
+</style>
+<script>
+const careerLayoutBase=workSection;
+workSection=function(){
+ if(workArea!=='careerLegacy')return careerLayoutBase.apply(this,arguments);
+ return pkWrap('work','<div class="a33work career-legacy-page"><div class="pkback"><button class="btn secondary" onclick="workGo()">← Work HQ</button></div>'+a33career()+'</div>');
+};
+</script>
