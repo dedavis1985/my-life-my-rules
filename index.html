@@ -2147,19 +2147,35 @@ function shortDebtDate(d){return new Date(d+'T12:00:00').toLocaleDateString(unde
 // Shared, read-only forecast. All projections are virtual, never posted transactions.
 let coordinatedCache=null;
 // Build 61: suppress only the shopping occurrence represented by an explicit appointment payment link.
-function r61ShoppingLinks(){return Object.values(state.royalTreatment?.links44||{}).map(l=>{const ap=(Array.isArray(state.royalWellness)?state.royalWellness:[]).find(p=>p.id===l.appointment&&p.kind==='appointment');return [l.shop,ap?.payment49||'',ap?.date||''];}).filter(x=>x[0]&&x[1]);}
-function r61CoveredShopping(i,f,today,links){
- for(const [shop,key,appointmentDate] of links){
-  if(shop!==i.id)continue;
-  const split=key.lastIndexOf('|'),id=key.slice(0,split),scheduled=key.slice(split+1),e=f.entries.find(e=>e.id===id),o=f.occurrences[key]||{};
-  if(split<0||!e||o.skipped||!['bill','spending'].includes(e.type))continue;
-  const date=o.postingDate||scheduled;
-  if(e.retiredAfter&&scheduled>e.retiredAfter&&!f.statuses[key])continue;
-  if(!fmOccurrences(e,scheduled.slice(0,7)).includes(scheduled)&&!f.statuses[key])continue;
-  if(f.statuses[key]&&date<=today||Number(o.amount??fmScheduledAmount(e,scheduled))>=0)return true;
- }
- return false;
+
+function appointmentShopOwner(i,f,due){
+ if(!i||!due)return null;
+ const links=state.royalTreatment?.links44||{}, rows=Array.isArray(state.royalWellness)?state.royalWellness:[];
+ const matches=Object.entries(links).filter(([provider,l])=>l.shop===i.id).flatMap(([provider,l])=>rows.filter(a=>a.kind==='appointment'&&a.provider===provider&&a.id===l.appointment&&a.date===due&&['scheduled','completed'].includes(String(a.status||'Scheduled').toLowerCase())));
+ if(matches.length!==1)return null;
+ const a=matches[0],key=a.payment49,e=f.entries.find(e=>key&&key.startsWith(e.id+'|'));
+ return {appointment:a,key,covered:!!(e&&!f.occurrences[key]?.skipped&&['bill','spending'].includes(e.type))};
 }
+function appointmentGroupedRepair(f,n){
+ let changed=false;
+ for(const e of f.entries){
+  const key=e.id+'|'+e.date;
+  if(!e.rsAuto||!Array.isArray(e.rsItems)||f.statuses[key]||e.rsReceiptItems?.length)continue;
+  const covered=e.rsItems.filter(id=>{const i=n.groceries.find(g=>g.id===id);return appointmentShopOwner(i,f,e.rsDue?.[id]||e.date)?.covered});
+  if(!covered.length)continue;
+  const drop=new Set(covered);e.rsItems=e.rsItems.filter(id=>!drop.has(id));
+  for(const id of covered)if(e.rsDue)delete e.rsDue[id];
+  for(const field of ['rsExcluded','rsDeferred'])if(Array.isArray(e[field]))e[field]=e[field].filter(id=>!drop.has(id));
+  const items=n.groceries.filter(i=>e.rsItems.includes(i.id));e.rsOriginal=rsEstimate(items);e.amount=e.rsStoreSkipped?0:rsAdjusted(e,items,e.rsExcluded||[]);
+  if(!e.rsItems.length)f.occurrences[key]={...f.occurrences[key],amount:0,skipped:true};
+  else if(f.occurrences[key]?.amount!==undefined)f.occurrences[key].amount=e.amount;
+  changed=true;
+ }
+ return changed;
+}
+
+function r61ShoppingLinks(){return Object.values(state.royalTreatment?.links44||{}).map(l=>{const ap=(Array.isArray(state.royalWellness)?state.royalWellness:[]).find(p=>p.id===l.appointment&&p.kind==='appointment');return [l.shop,ap?.payment49||'',ap?.date||''];}).filter(x=>x[0]&&x[1]);}
+function r61CoveredShopping(i,f,today,links){return !!appointmentShopOwner(i,f,wmNext(i))?.covered;}
 function forecastShopping(n,f,today,limit){
  const links=r61ShoppingLinks();
  const result=[];
@@ -3381,7 +3397,7 @@ function r61paymentAppointment(r,id,l){
  const sameDay=fmRows(r.occurrenceDate.slice(0,7)).filter(x=>x.id===l.fin&&!x.skipped&&x.occurrenceDate===r.occurrenceDate);
  return sameDay.length===1&&sameDay[0].statusKey===r.statusKey?legacy[0]:null;
 }
-function r44items(date){let x=nutritionRead(),end=plus(date,7),out=[];for(let [id,l] of Object.entries(r44links())){if(!r43providers().some(p=>p.id===id))continue;let rows=[];if(l.fin){let start=plus(date,-31);for(let m=start.slice(0,7);m<=end.slice(0,7);m=fmAddMonths(m+'-01',1).slice(0,7))rows.push(...fmRows(m).filter(r=>r.id===l.fin&&!r.skipped&&r.occurrenceDate>=start&&r.occurrenceDate<=end));rows.sort((a,b)=>a.occurrenceDate.localeCompare(b.occurrenceDate));rows=rows.filter(r=>!r61paymentAppointment(r,id,l)&&(!r.posted||r.occurrenceDate>=date||r44done(r.statusKey)));let r=rows.find(r=>!r44done(r.statusKey))||rows.at(-1);if(r)out.push({id, key:r.statusKey,date:r.occurrenceDate,name:r.title,fin:true,paid:r.posted});}if(!out.some(z=>z.id===id)){let i=x.groceries.find(i=>i.id===l.shop),d=i&&wmNext(i);if(i&&d&&d<=end&&wmPending(i,x))out.push({id,key:'shop:'+i.id+'|'+d,date:d,name:i.name,shop:i.id});let p=royalWellRows().find(p=>p.id===l.appointment);if(p&&p.date<=end&&!state.items.some(i=>i.id==='wellness-'+p.id&&i.royal57)&&String(p.status||'Scheduled').toLowerCase()==='scheduled'&&!out.some(z=>z.id===id))out.push({id,key:'appt:'+p.id,date:p.date,name:p.title});}}return out}
+function r44items(date){let x=nutritionRead(),end=plus(date,7),out=[];for(let [id,l] of Object.entries(r44links())){if(!r43providers().some(p=>p.id===id))continue;let rows=[];if(l.fin){let start=plus(date,-31);for(let m=start.slice(0,7);m<=end.slice(0,7);m=fmAddMonths(m+'-01',1).slice(0,7))rows.push(...fmRows(m).filter(r=>r.id===l.fin&&!r.skipped&&r.occurrenceDate>=start&&r.occurrenceDate<=end));rows.sort((a,b)=>a.occurrenceDate.localeCompare(b.occurrenceDate));rows=rows.filter(r=>!r61paymentAppointment(r,id,l)&&(!r.posted||r.occurrenceDate>=date||r44done(r.statusKey)));let r=rows.find(r=>!r44done(r.statusKey))||rows.at(-1);if(r)out.push({id, key:r.statusKey,date:r.occurrenceDate,name:r.title,fin:true,paid:r.posted});}if(!out.some(z=>z.id===id)){let i=x.groceries.find(i=>i.id===l.shop),d=i&&wmNext(i);if(i&&d&&d<=end&&wmPending(i,x)&&!appointmentShopOwner(i,financeRead(),d))out.push({id,key:'shop:'+i.id+'|'+d,date:d,name:i.name,shop:i.id});let p=royalWellRows().find(p=>p.id===l.appointment);if(p&&p.date<=end&&!state.items.some(i=>i.id==='wellness-'+p.id&&i.royal57)&&String(p.status||'Scheduled').toLowerCase()==='scheduled'&&!out.some(z=>z.id===id))out.push({id,key:'appt:'+p.id,date:p.date,name:p.title});}}return out}
 function r44done(key){return !!r42care().sessions.find(s=>s.link44===key)}
 function r44row(z){let k=f36e(JSON.stringify(z.key)),id=f36e(JSON.stringify(z.id));return `<div class="r49appointment"><div class="body"><b>${r44done(z.key)?'✓ ':''}${f36e(z.name)} · ${f36e(r42provider(z.id))}</b><div class="meta">${f36e(z.date)}${z.fin?' · Linked financial transaction'+(z.paid?' · Paid':' · Payment separate'):''}</div></div><div class="r43actions">${r44done(z.key)?'':`<button class="iconbtn" onclick="r44log(${id},${k})">Log treatment</button>`}${z.fin?`<button class="iconbtn" onclick="fmEditOccurrence(${k})">Edit payment / date</button>`:z.shop?`<button class="iconbtn" onclick="wmEdit(${f36e(JSON.stringify(z.shop))})">Edit schedule</button>`:''}</div></div>`}
 async function r44log(id,key){
@@ -3412,11 +3428,15 @@ async function r44log(id,key){
  if(voucher){voucher.redeemed=v.date;voucher.used=+v.voucherAmount;voucher.visit=key;}
  a.sessions.push({...v,id:tcUid(),provider:id,link44:key,total:total/100,gift:gift/100,personal:personal/100,giftCards:gifts.map(g=>({...g,amount:g.amount/100}))});
  if(m&&+m.frequency>0)m.reminder=plus(v.date,+m.frequency);if(+r43prefs(id).frequency>0)r43prefs(id).reminder=plus(v.date,+r43prefs(id).frequency);
- const ap=ap49||royalWellRows().find(p=>p.id===l.appointment&&p.date===v.date);if(ap){ap.status='Completed';if(entry)ap.payment49=paymentKey;}
+ const ap=ap49||royalWellRows().find(p=>p.id===l.appointment&&p.date===v.date);if(ap){ap.status='Completed';if(entry)ap.payment49=paymentKey;
+ const n=nutritionRead(),shop=n.groceries.find(i=>i.id===l.shop),due=shop&&wmNext(shop);
+ if(shop&&appointmentShopOwner(shop,financeRead(),due)?.appointment.id===ap.id&&!n.shoppingHistory.some(h=>h.appointmentId===ap.id)){
+ n.shoppingHistory.push({itemId:shop.id,name:shop.name,store:shop.store,date:v.date,due,cost:personal/100,financeKey:ap.payment49||'',appointmentId:ap.id});nutritionWrite(n);
+ }}
  save();render();
 }
 function r44providerPanel(id){let l=r44links()[id]||{};return `<p class="muted">Linked records · ${f36e(financeRead().entries.find(e=>e.id===l.fin)?.title||'No financial schedule')}</p>`+r44items(iso(new Date())).filter(z=>z.id===id).map(r44row).join('')}
-const r44due=wmDue;wmDue=function(date){return r44due(date).filter(i=>!r44match(i))};
+const r44due=wmDue;wmDue=function(date){return r44due(date).filter(i=>!r44match(i)&&!(i.linkedKey&&royalWellRows().some(a=>a.kind==='appointment'&&a.payment49===i.linkedKey&&['scheduled','completed'].includes(String(a.status||'Scheduled').toLowerCase()))))};
 const r44dash=dashboardGroupedChecklist;dashboardGroupedChecklist=function(date,...args){let h=r44dash(date,...args),rows=r44items(date).filter(z=>z.date<=date&&(!r44done(z.key)||z.date===date));if(!rows.length)return h;let doc=new DOMParser().parseFromString(h,'text/html'),g=[...doc.querySelectorAll('.checklist-group')].find(x=>x.querySelector('summary')?.textContent.includes('Royal Recovery'));if(!g)return h;let count=g.querySelector('summary .muted'),m=count.textContent.match(/(\d+)\/(\d+)/);if(m)count.textContent=`${+m[1]+rows.filter(z=>r44done(z.key)).length}/${+m[2]+rows.length} complete`;g.lastElementChild.insertAdjacentHTML('beforeend',rows.map(z=>r60plain(r44row(z))).join(''));return doc.body.innerHTML};
 
 const r42render=render;render=function(){r43seed();r42sync();return r42render()};
@@ -3680,7 +3700,7 @@ function rsDashboard(items,x){let profiles=rsProfiles(x);return '<p class="muted
 
 <script>
 function rsRecurring(i){return !!(i.weekly||(i.repeatMode&&i.repeatMode!=='once'))}
-function rsEligible(i,f){return i.kind!=='errand'&&!i.automatic&&!i.sync&&!i.linkedKey&&(!rsRecurring(i)||(!i.cq7Key&&!!i.due))&&(i.paymentMethod||'Checking')==='Checking'&&!/subscribe|autoship/i.test((i.store||'')+' '+(i.name||''))&&!f.entries.some(e=>e.shop65===i.id||e.id==='grocery-fin-'+i.id||((e.rsItems||[]).includes(i.id)&&(!rsRecurring(i)||rsPending(e,f))))}
+function rsEligible(i,f){return !appointmentShopOwner(i,f,wmNext(i))?.covered&&i.kind!=='errand'&&!i.automatic&&!i.sync&&!i.linkedKey&&(!rsRecurring(i)||(!i.cq7Key&&!!i.due))&&(i.paymentMethod||'Checking')==='Checking'&&!/subscribe|autoship/i.test((i.store||'')+' '+(i.name||''))&&!f.entries.some(e=>e.shop65===i.id||e.id==='grocery-fin-'+i.id||((e.rsItems||[]).includes(i.id)&&(!rsRecurring(i)||rsPending(e,f))))}
 
 function rsEstimate(items){return Math.round(items.reduce((a,i)=>a+(Number(i.cost)||0),0)*100)/100}
 async function rsPrepare(store){let x=nutritionRead(),f=financeRead(),today=iso(new Date()),items=x.groceries.filter(i=>i.onList!==false&&rsStore(i,rsProfiles(x))===store&&rsEligible(i,f)&&(rsRecurring(i)||!groceryIsDone(i,groceryWeek(today),x.groceryChecks))&&(!i.due||(!!wmNext(i)&&wmNext(i)<=today)));if(!items.length)return mlmrToast('No eligible unlinked checking purchases.');let q=await lifeForm('Prepare trip · '+store,[['date','Shopping date',today,'date'],...items.map((i,j)=>['i'+j,i.name+' · '+(i.cost?fmMoney(i.cost):'Unpriced'),true,'checkbox'])]);if(!q||!q.date)return;let chosen=items.filter((i,j)=>q['i'+j]);if(!chosen.length)return;if(chosen.some(i=>i.due&&(!wmNext(i)||wmNext(i)>q.date)))return mlmrToast('Selected items are scheduled after this trip. Choose a later trip date or deselect them.'); if(chosen.some(i=>!(Number(i.cost)>0)))return mlmrToast('Set estimates for selected items first.');let id='rs-trip-'+Date.now();f=financeRead();if(chosen.some(i=>!rsEligible(i,f)|| (i.due&&(!wmNext(i)||wmNext(i)>q.date))))return mlmrToast('Items already linked. Reopen trip.');f.entries.push({id,type:'spending',title:store+' — Shopping trip',date:q.date,frequency:'once',classification:'necessary',spendCategory:chosen.every(i=>i.shopCategory===chosen[0].shopCategory)?chosen[0].shopCategory:'Uncategorized',amount:rsEstimate(chosen),rsStore:store,rsItems:chosen.map(i=>i.id),rsDue:Object.fromEntries(chosen.filter(i=>i.due).map(i=>[i.id,wmNext(i)])),rsOriginal:rsEstimate(chosen)});if(financeWrite(f))render()}
@@ -3718,7 +3738,7 @@ function rsAutoSync(x,f,today){
  }
  for(const [key,a] of groups){
   let e=existing.find(e=>e.rsAuto===key);if(!e){let date=a.w>today?a.w:today;e={id:tcUid(),type:'spending',title:a.store+' — Weekly groceries',date,frequency:'once',classification:'necessary',spendCategory:'Groceries',rsStore:a.store,rsAuto:key,rsItems:[],rsOriginal:0};f.entries.push(e)}
-  e.rsItems=a.items.map(i=>i.id);e.rsDue=a.due;e.spendCategory=a.items.every(i=>i.shopCategory===a.items[0].shopCategory)?(a.items[0].shopCategory||"Groceries"):"Uncategorized";e.rsOriginal=rsEstimate(a.items);e.rsExcluded=(e.rsExcluded||[]).filter(id=>e.rsItems.includes(id));e.amount=e.rsStoreSkipped?0:rsAdjusted(e,a.items,e.rsExcluded);
+  if(f.occurrences[e.id+'|'+e.date]?.skipped&&e.rsItems.length===0)delete f.occurrences[e.id+'|'+e.date];e.rsItems=a.items.map(i=>i.id);e.rsDue=a.due;e.spendCategory=a.items.every(i=>i.shopCategory===a.items[0].shopCategory)?(a.items[0].shopCategory||"Groceries"):"Uncategorized";e.rsOriginal=rsEstimate(a.items);e.rsExcluded=(e.rsExcluded||[]).filter(id=>e.rsItems.includes(id));e.amount=e.rsStoreSkipped?0:rsAdjusted(e,a.items,e.rsExcluded);
  }
  for(const e of existing)if(!groups.has(e.rsAuto)){e.rsItems=[];e.rsDue={};e.amount=0;}
  return f;
@@ -4332,4 +4352,7 @@ const klPanelBase=rkPanel;rkPanel=function(e){return klPanelBase(e).replace('</d
 .royal-page .royal-event .royal-modules .rk-card .rk-warning :is(b,strong,span,p){color:#633c16!important}
 .ps-plan-card .finance-metric small{overflow-wrap:anywhere}
 </style>
-</body></html>
+<script>
+const appointmentRepairRender=render;render=function(){try{const f=financeRead();if(appointmentGroupedRepair(f,nutritionRead()))financeWrite(f)}catch(e){console.warn('Appointment reconciliation',e)}return appointmentRepairRender.apply(this,arguments)};
+try{const f=financeRead();if(appointmentGroupedRepair(f,nutritionRead()))financeWrite(f)}catch(e){console.warn('Appointment reconciliation',e)}
+</script></body></html>
