@@ -4944,4 +4944,127 @@ const gwSplitToggleBase=fmToggle;fmToggle=function(key,checked){
 };
 
 render();
-</script></body></html>
+</script>
+
+<style id="amazon-subscription-import-style">
+.amazon-import-card{text-align:center;margin:12px 0;min-width:0}.amazon-import-card .btn{margin:auto}
+dialog.amazon-import-dialog[open]{position:fixed;inset:0;margin:auto;box-sizing:border-box;width:min(95vw,720px);max-height:90dvh;border:1px solid #c3d7db;border-radius:18px;padding:0;background:#fafdfd;color:#203947;overflow:hidden}
+.amazon-import-dialog::backdrop{background:#18253388}
+.amazon-import-dialog form{display:flex;flex-direction:column;max-height:89dvh;min-height:0}
+.amazon-import-head,.amazon-import-foot{padding:14px;background:#f0f7f7;text-align:center;flex:none}
+.amazon-import-head h3{margin:0 0 5px}.amazon-import-head p,.amazon-import-foot p{margin:5px 0;font-size:13px;line-height:1.35}
+.amazon-import-scroll{overflow:auto;overscroll-behavior:contain;min-height:0;padding:10px;flex:1}
+.amazon-import-item{border:1px solid #c7dce0;border-radius:10px;margin:8px 0;padding:12px;background:#fff;color:#203947;text-align:left;min-width:0}
+.amazon-import-item label{display:flex;gap:8px;align-items:flex-start;font-weight:700;line-height:1.35}
+.amazon-import-item label input[type=checkbox]{flex:none;width:20px;height:20px;margin:2px 0}
+.amazon-import-item small{display:block;padding-left:28px;margin:5px 0;color:#365866;font-size:12px;line-height:1.35;overflow-wrap:anywhere}
+.amazon-import-inputs{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin:8px 0 0}
+.amazon-import-inputs label{display:block;font-size:12px;min-width:0}.amazon-import-inputs input{width:100%;min-width:0;box-sizing:border-box;padding:9px 5px;border:1px solid #9fb8c1;border-radius:7px;background:#fff;color:#203947;font:inherit;font-size:15px;margin-top:4px}
+.amazon-import-foot .btn{margin:4px 3px;font-size:14px;min-height:42px}.amazon-import-status{font-weight:700}.amazon-import-error{color:#a0222f;overflow-wrap:anywhere}
+</style>
+<script id="amazon-subscription-bulk-import">
+(()=> {
+ let catalog=[];
+ const base=financeSection, prefix='amazon-sns-dec2026-', earliest='2027-01-01';
+ const norm=s=>String(s||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+ const matchterms=(e,r)=>{
+   let t=norm(e.title),compact=t.replace(/ /g,'');
+   if(!t.includes('amazon'))return false;
+   if(r.key==='syr10')return compact.includes('10ml')&&t.includes('syringe');
+   if(r.key==='u100')return (compact.includes('u100')||compact.includes('1ml'))&&t.includes('syringe')&&!compact.includes('10ml');
+   if(r.key==='shampoo')return t.includes('kerastase')&&/shampoo|bain/.test(t);
+   if(r.key==='serum')return t.includes('kerastase')&&/serum|8h/.test(t);
+   return r.terms.every(a=>t.includes(norm(a)));
+ };
+ const recurring=e=>['bill','spending'].includes(e.type)&&(e.frequency!=='once'||Object.keys(e.scheduleVersions||{}).length);
+ function stateFor(f,r,effective){
+   let tagged=f.entries.filter(e=>e.amazonSubscriptionKey===r.key||e.id===prefix+r.key);
+   if(tagged.length>1)return {blocked:true,label:'Multiple imported matches — review manually'};
+   if(tagged.length)return {blocked:true,done:true,label:'Already imported · '+tagged[0].title,id:tagged[0].id};
+   let choices=f.entries.filter(e=>recurring(e)&&norm(e.title).includes('amazon')&&(e.id===r.known||matchterms(e,r)));
+   if(choices.length>1)return {blocked:true,label:'Multiple matching Amazon schedules — review manually'};
+   if(!choices.length){
+     // A recurring item without the Amazon merchant could be another store. Don't touch it;
+     // alert only for the exact product name to avoid a hidden duplicate.
+     let plain=f.entries.find(e=>recurring(e)&&!norm(e.title).includes('amazon')&&norm(e.title)===norm(r.name));
+     if(plain)return {blocked:true,label:'Matching non-Amazon schedule exists — review manually'};
+     return {blocked:false,label:'Add new checking schedule',id:''};
+   }
+   let e=choices[0],future=Object.keys(e.scheduleVersions||{}).some(k=>k>=effective)||Object.keys(e.amountChanges||{}).some(k=>k>=effective)||Object.keys(e.subscriptionVersions||{}).some(k=>k>=effective)||Object.entries(f.statuses||{}).some(([k,v])=>v&&k.startsWith(e.id+'|')&&k.slice(e.id.length+1)>=effective);
+   if(e.retiredAfter||e.endDate&&e.endDate<effective||future||Object.keys(e.subscriptionVersions||{}).length)
+     return {blocked:true,label:'Existing schedule has later edits, itemization or is ended — review manually',id:e.id};
+   return {blocked:false,label:'Update existing · '+e.title,id:e.id};
+ }
+ function positive(v){let n=Number(v);if(v===''||!Number.isFinite(n)||n<=0||n>100000)throw Error('Enter a positive estimate for every selected item.');return Math.round(n*100)/100}
+ function validDate(v,min){return /^\d{4}-\d{2}-\d{2}$/.test(v)&&!isNaN(parse(v))&&iso(parse(v))===v&&v>=min}
+ function apply(f,selected,effective){
+   let result=JSON.parse(JSON.stringify(f)),added=0,updated=0,seen=new Set();
+   for(let picked of selected){
+     let r=catalog.find(x=>x.key===picked.key);if(!r||seen.has(r.key))throw Error('Invalid or duplicate selection');seen.add(r.key);
+     let state=stateFor(result,r,effective);if(state.blocked||state.id!==picked.id)throw Error(r.name+' changed after preview. Reopen import to review.');
+     let amount=positive(picked.amount),date=picked.date;if(!validDate(date,effective))throw Error(r.name+': choose a next delivery date on or after '+effective+'.');
+     let fields={date,frequency:r.weeks?'everyweeks':r.months===1?'monthly':'everymonths',months:r.months||1,weeks:r.weeks||5,count:12,countLimit:null,endDate:''};
+     let notes='Amazon Subscribe & Save; checking. Quantity: '+r.qty+'. Price estimate: '+r.source+'. Delivery date is a projected charge; reconcile actual posting date and amount.';
+     let meta={amazonSubscriptionKey:r.key,amazonSubscriptionQuantity:r.qty,amazonSubscriptionEstimate:r.source};
+     if(state.id){
+       let i=result.entries.findIndex(e=>e.id===state.id),prior=result.entries[i],shown=fmScheduleView(prior,effective);
+       shown.amount=fmScheduledAmount(prior,effective);
+       // Freeze all paid amounts so schedule updates never rewrite past completed charges.
+       for(let [k,paid] of Object.entries(result.statuses||{}))if(paid&&k.startsWith(prior.id+'|')){let day=k.slice(prior.id.length+1),old=result.occurrences[k]||{};if(!old.skipped&&old.amount===undefined)result.occurrences[k]={...old,amount:fmScheduledAmount(prior,day)};}
+       let row={...prior,...fields,...meta,amount,notes:[prior.notes,notes].filter(Boolean).join('\n')};
+       // Force a future segment beginning at cutover, even if the historical recurrence anchor is unchanged.
+       let merged=fmMergeSchedule(result,prior,row,shown,effective);
+       merged.scheduleVersions={...prior.scheduleVersions,[effective]:fields};
+       merged.amountChanges={...prior.amountChanges,[effective]:amount};
+       result.entries[i]=merged;
+       updated++;
+     }else{
+       result.entries.push({id:prefix+r.key,type:'spending',title:'Amazon Subscribe & Save — '+r.name,amount,...fields,...meta,direction:'out',classification:'necessary',shopInclude:false,shopAutomatic:false,spendCategory:'Uncategorized',notes});
+       added++;
+     }
+   }
+   return {f:result,added,updated};
+ }
+ function show(){
+   let f=financeRead(),effective=[earliest,iso(new Date())].sort().at(-1);
+   const d=document.createElement('dialog');d.className='amazon-import-dialog';
+   let rows=catalog.map(r=>({r,m:stateFor(f,r,effective)})),done=rows.filter(x=>x.m.done).length,blocked=rows.filter(x=>x.m.blocked&&!x.m.done).length;
+   d.innerHTML=`<form><header class="amazon-import-head"><h3>📦 Amazon Subscribe & Save</h3><p>${catalog.length} subscriptions · ${done} already imported · ${blocked} need manual review</p><p>Review estimated per-delivery prices and next dates. Existing completed payments stay unchanged. No bank or card balance is changed.</p></header><div class="amazon-import-scroll">${rows.map(({r,m},i)=>`<section class="amazon-import-item" data-row="${i}"><label><input type="checkbox" data-pick ${m.blocked?'disabled':'checked'}> <span>${escapeHtml(r.name)}${r.qty>1?' × '+r.qty:''}</span></label><small class="amazon-import-status">${escapeHtml(m.label)}</small><small>${r.weeks?'Every '+r.weeks+' weeks':r.months===1?'Monthly':'Every '+r.months+' months'} · ${escapeHtml(r.source)}</small><div class="amazon-import-inputs"><label>Est. delivery ($)<input data-amount type="number" min=".01" step=".01" value="${r.amount.toFixed(2)}" ${m.blocked?'disabled':''}></label><label>Next delivery<input data-date type="date" min="${effective}" value="${r.date}" ${m.blocked?'disabled':''}></label></div></section>`).join('')}</div><footer class="amazon-import-foot"><p data-summary aria-live="polite"></p><p class="amazon-import-error" role="alert"></p><button type="button" class="btn secondary" data-close>Cancel</button><button type="submit" class="btn" data-save>Import selected schedules</button></footer></form>`;
+   const form=d.querySelector('form'),error=d.querySelector('.amazon-import-error'),inputs=[...d.querySelectorAll('[data-row]')],summary=d.querySelector('[data-summary]'),save=d.querySelector('[data-save]');
+   function selection(){return inputs.flatMap((el,i)=>el.querySelector('[data-pick]').checked&&!el.querySelector('[data-pick]').disabled?[{key:rows[i].r.key,id:rows[i].m.id,amount:el.querySelector('[data-amount]').value,date:el.querySelector('[data-date]').value}]:[])}
+   function refresh(){let a=selection(),monthly=a.reduce((s,x)=>{let r=catalog.find(z=>z.key===x.key),n=Number(x.amount)||0;return s+n*(r.weeks?365.25/(7*r.weeks*12):1/r.months)},0);summary.textContent=a.length+' selected · about '+fmMoney(monthly)+'/month averaged';save.disabled=!a.length;error.textContent=''}
+   form.addEventListener('input',refresh);form.addEventListener('change',refresh);
+   d.querySelector('[data-close]').onclick=()=>d.close();
+   d.addEventListener('close',()=>d.remove());
+   form.addEventListener('submit',async ev=>{ev.preventDefault();save.disabled=true;try{
+     let selected=selection();if(!selected.length)return;
+     let preview=apply(financeRead(),selected,effective);
+     if(!await mlmrConfirm('Add '+preview.added+' and update '+preview.updated+' future Amazon checking schedules? Existing completed payments, Chewy and bank balances stay unchanged.'))return;
+     let final=apply(financeRead(),selected,effective);if(!financeWrite(final.f))throw Error('Unable to save schedules. Export a backup and try again.');
+     d.close();mlmrToast('Amazon subscriptions: '+final.added+' added, '+final.updated+' updated.');render();
+   }catch(e){error.textContent=e.message}finally{save.disabled=!selection().length}});
+   document.body.append(d);d.showModal();refresh();
+ }
+ function setCatalog(raw){
+   if(raw?.format!=='royal-amazon-subscriptions-v1'||!Array.isArray(raw.items)||!raw.items.length||raw.items.length>200)throw Error('Choose the Amazon subscription import JSON file.');
+   let keys=new Set();
+   for(let r of raw.items){
+     if(!r||typeof r.key!=='string'||!/^[-a-z0-9]{1,40}$/.test(r.key)||keys.has(r.key)||typeof r.name!=='string'||!r.name.trim()||r.name.length>180||typeof r.source!=='string'||r.source.length>320||!Array.isArray(r.terms)||!r.terms.length||r.terms.some(x=>typeof x!=='string'||!x.trim()||x.length>80)||!Number.isInteger(r.qty)||r.qty<1||r.qty>100||r.weeks!=null&&(!Number.isInteger(r.weeks)||r.weeks<1||r.weeks>52)||r.weeks==null&&(!Number.isInteger(r.months)||r.months<1||r.months>120)||!/^\d{4}-\d{2}-\d{2}$/.test(r.date))throw Error('Invalid Amazon subscription data.');
+     positive(r.amount);keys.add(r.key);
+   }
+   catalog=JSON.parse(JSON.stringify(raw.items));return catalog;
+ }
+ window.amazonSubscriptionImport=function(){
+   let input=document.createElement('input');input.type='file';input.accept='.json,application/json';input.style.display='none';
+   input.addEventListener('change',async()=>{try{if(!input.files?.length)return;let file=input.files[0];if(file.size>500000)throw Error('Choose the Amazon import JSON file.');setCatalog(JSON.parse(await file.text()));show()}catch(e){mlmrToast(e.message)}finally{input.remove()}},{once:true});
+   input.addEventListener('cancel',()=>input.remove(),{once:true});document.body.append(input);input.click();
+ };
+ function panel(){let f=financeRead(),done=f.entries.filter(e=>e.amazonSubscriptionKey||String(e.id).startsWith(prefix)).length;
+   return `<section class="card finance-section amazon-import-card"><h3>📦 Amazon Subscribe & Save</h3><p>${done} schedules imported · Checking account</p><button class="btn secondary" onclick="amazonSubscriptionImport()">Review & import Amazon subscriptions</button><small>Choose your private Amazon subscription import JSON. Chewy and existing payment history are left alone.</small></section>`;
+ }
+ financeSection=function(){let h=base.apply(this,arguments);if(f36open||!['checking','transactions'].includes(financePage))return h;let doc=new DOMParser().parseFromString(h,'text/html'),nav=doc.querySelector('button[onclick="financeNavigate(\'home\')"]')?.parentElement;if(nav)nav.insertAdjacentHTML('afterend',panel());else doc.body.insertAdjacentHTML('afterbegin',panel());return doc.body.innerHTML};
+ window.amazonSubscriptionTest={setCatalog,stateFor,apply};
+})();
+</script>
+
+<script>render();</script></body></html>
