@@ -4305,7 +4305,7 @@ window.studentEagle=async function(id){let a=debtRead().accounts.find(x=>x.id===
 })();
 </script>
 <style>
-.qw-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.qw-tile{border:0;border-radius:16px;color:white;padding:14px 8px;min-width:0;text-align:center;overflow-wrap:anywhere;min-height:135px}.qw-tile strong,.qw-tile small{display:block;margin:5px 0}.qw-tile strong{font-size:21px}.qw-grid .qw-tile:last-child:nth-child(odd){grid-column:1/-1;width:calc((100% - 10px)/2);justify-self:center}.qw-wallet h3,.qw-wallet .gw-hero,.qw-wallet .gw-card{text-align:center}.qw-wallet .royal-extra-actions{justify-content:center}.qw-wallet .gw-card{margin:8px 0}.qw-wallet .qw-detail{margin:12px 0}.qw-wallet .qw-filter{display:flex;justify-content:center;gap:6px;flex-wrap:wrap;margin:12px 0}.qw-wallet .qw-metrics{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}.qw-wallet .qw-metrics div{background:#ffffff18;border-radius:10px;padding:8px}.qw-wallet .qw-metrics strong{display:block;color:white}.qw-wallet .qw-total{font-size:30px;font-weight:800}.qw-wallet summary{text-align:center}.qw-wallet .qw-filter button{flex:1;min-width:0;padding:9px 5px}
+.qw-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.qw-tile{border:0;border-radius:16px;color:white;padding:14px 8px;min-width:0;text-align:center;overflow-wrap:anywhere;min-height:135px}.qw-tile strong,.qw-tile small{display:block;margin:5px 0;color:#fff!important}.qw-tile>span{font-size:26px;line-height:1.15}.qw-tile strong{font-size:21px}.qw-grid .qw-tile:last-child:nth-child(odd){grid-column:1/-1;width:calc((100% - 10px)/2);justify-self:center}.qw-wallet h3,.qw-wallet .gw-hero,.qw-wallet .gw-card{text-align:center}.qw-wallet .royal-extra-actions{justify-content:center}.qw-wallet .gw-card{margin:8px 0}.qw-wallet .qw-detail{margin:12px 0}.qw-wallet .qw-filter{display:flex;justify-content:center;gap:6px;flex-wrap:wrap;margin:12px 0}.qw-wallet .qw-metrics{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}.qw-wallet .qw-metrics div{background:#ffffff18;border-radius:10px;padding:8px}.qw-wallet .qw-metrics strong{display:block;color:white}.qw-wallet .qw-total{font-size:30px;font-weight:800}.qw-wallet summary{text-align:center}.qw-wallet .qw-filter button{flex:1;min-width:0;padding:9px 5px}
 </style>
 
 <script id="royal-wallet-point-units">
@@ -4336,7 +4336,42 @@ gwUpdate=async function(id){let c=financeRead().giftWallet.cards.find(x=>x.id===
 let filter='all', expanded='';
 const base=gwHtml;
 function groups(cards){let m=new Map();for(const c of cards){let k=c.type==='store'?'store:'+rsNorm(c.store||c.name):c.id;if(!m.has(k))m.set(k,[]);m.get(k).push(c)}return [...m.entries()]}
-function theme(c){let n=(c.store||c.name).toLowerCase();return n.includes('publix')?['🥬','#245b40']:n.includes('target')?['🎯','#a62e40']:n.includes('disney')?['🏰','#50356d']:n.includes('sam')?['💎','#234d80']:c.type==='rewards'?['✨','#50356d']:['🎁','#315e58']}
+function theme(c){
+ // Merchant identities are presentation only. No balance, history or grouping changes.
+ const n=[c.store,c.name].filter(Boolean).join(' ').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[‘’]/g,"'");
+ const brands=[
+  [/\btarget\b/,'🎯','#a62e40'],
+  [/\bgrimaldi'?s?\b/,'🍕','linear-gradient(145deg,#825131,#4c2b25)'],
+  [/\bstarbucks\b/,'☕','linear-gradient(145deg,#006241,#003b29)'],
+  [/\bfive\s*guys\b|\b5\s*guys\b/,'🍔','linear-gradient(145deg,#971b2f,#461e28)'],
+  [/\bregal\b/,'🎬','linear-gradient(145deg,#98460c,#5f2b14)'],
+  [/\bpublix\b/,'🥬','#245b40'],
+  [/\bdisney\b/,'🏰','#50356d'],
+  [/\bsam'?s\b/,'💎','#234d80'],
+  [/\bchewy\b/,'🐾','linear-gradient(145deg,#185e94,#163a76)'],
+  [/\bamazon\b/,'📦','linear-gradient(145deg,#66410a,#352a1e)'],
+  [/\bwalgreens\b/,'💊','#8b2858'],
+  [/\bautozone\b|\bauto\s+zone\b/,'🔧','#88401d'],
+  [/\baldi\b/,'🛒','#164e71'],
+  [/\btractor\s+supply\b/,'🐴','#704035'],
+  [/\bdollar\s+general\b/,'🛍️','#5a4a16'],
+  [/\bwalmart\b/,'🛒','#185f9b'],
+  [/\bhome\s+depot\b/,'🛠️','#91440d'],
+  [/\blowe'?s\b/,'🏠','#243c76'],
+  [/\bamc\b|\bcinemark\b/,'🍿','#52306d'],
+  [/\bchili'?s\b/,'🌶️','#8c3133'],
+  [/\btropical\s+smoothie\b/,'🥤','#235a6e'],
+  [/\bmassage\s+envy\b|\bstudio\s+rk\b/,'💆','#6e4277'],
+  [/\bdelta\b/,'✈️','#244b7b']
+ ];
+ for(const [match,icon,color] of brands)if(match.test(n))return [icon,color];
+ // Unknown merchants get a stable, legible color and a category-appropriate icon.
+ const palette=['#315e58','#394e7b','#6c3d70','#7c4436','#21586c','#69532d','#673e59','#314b5d'];
+ const key=String(c.store||c.name||'gift card').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]/g,'');
+ let hash=0;for(const ch of key)hash=(Math.imul(hash,31)+ch.charCodeAt(0))>>>0;
+ const icon=/coffee|cafe|espresso/.test(n)?'☕':/pizza|pizzeria/.test(n)?'🍕':/burger/.test(n)?'🍔':/cinema|movie|theatre|theater/.test(n)?'🎬':/restaurant|grill|kitchen|bistro|dining/.test(n)?'🍽️':/pet|animal|vet/.test(n)?'🐾':/gas|fuel/.test(n)?'⛽':/salon|spa|beauty/.test(n)?'💆':/book/.test(n)?'📚':/grocery|market|supermarket/.test(n)?'🛒':c.type==='rewards'?'✨':'🎁';
+ return [icon,palette[hash%palette.length]];
+}
 window.qwFilter=v=>{filter=v;expanded='';gwOpen=true;render()};window.qwExpand=k=>{expanded=expanded===k?'':k;gwOpen=true;render()};
 function detail(c,items){let r=gwReserved(c,items),reward=c.type==='rewards',redeemed=(c.history||[]).filter(h=>['redeem','points redeem','historical redemption'].includes(h.kind)).reduce((a,h)=>a+h.amount,0);return `<div class="gw-card ${rxE(c.type)}"><h3>${rxE(c.name)}</h3><small>${rxE(c.nickname||'')}</small><h2>${reward?gwRewardPrimary(c,c.balance):rxM(c.balance/100)}</h2>${reward?gwRewardSummary(c,r):`<p>Available ${rxM((c.balance-r)/100)} · Reserved ${rxM(r/100)}</p>`}${reward?`<p>${!gwPointsMode(c)&&!gwPointsReview(c)?'Earned, not loaded: '+rxM((c.earned||0)/100)+'<br>':''}Lifetime redeemed: ${rxM(redeemed/100)}</p>`:''}${rxButtons([[gwPointsReview(c)?'Confirm / correct points':reward?'Manage Rewards':'Manage Card',`gwUpdate('${c.id}')`],...(reward&&!gwPointsReview(c)?[['Reward units',`gwRewardUnits('${c.id}')`]]:[]),['⚙️',`royalCardSettings('${c.id}')`]])}<details><summary>History</summary>${(c.history||[]).slice().reverse().map(h=>`<p>${gwPointsReview(c)&&gwExactAmazonError(c)&&h===c.history.at(-1)?'2026-12-19 · earn · 440 pts ($4.40) · confirmation needed':gwRewardHistory(h)}</p>`).join('')||'No history yet.'}</details></div>` }
 gwHtml=function(){let w=financeRead().giftWallet,items=gwActiveItems(nutritionRead()),all=w.cards||[],active=all.filter(c=>!c.archived),available=c=>Math.max(0,c.balance-gwReserved(c,items)),sum=(cs,fn)=>cs.reduce((a,c)=>a+fn(c),0),gifts=active.filter(c=>c.type!=='rewards'),rewards=active.filter(c=>c.type==='rewards'),total=sum(active,available),reserved=sum(active,c=>gwReserved(c,items)),earned=sum(rewards,gwEarnedValue),saved=sum(all,c=>(c.history||[]).filter(h=>['redeem','points redeem','historical redemption'].includes(h.kind)).reduce((a,h)=>a+h.amount,0));let exhausted=gifts.filter(c=>c.type==='store'&&c.balance===0&&!gwReserved(c,items));let draw=(cs,title)=>{let gs=groups(cs);return `<h3>${title}</h3><div class="qw-grid">${gs.map(([k,g])=>{let c=g[0],[emoji,color]=theme(c);return `<button class="qw-tile" style="background:${color}" aria-expanded="${expanded===k}" onclick="qwExpand(${rxE(JSON.stringify(k))})"><span>${emoji}</span><strong>${rxE(g.length>1?c.store||c.name:c.name)}</strong><strong>${c.type==='rewards'?gwRewardPrimary(c,sum(g,available)):rxM(sum(g,available)/100)}</strong><small>${g.length>1?g.length+' gift cards':c.type==='rewards'?gwRewardSubtitle(c):'Available'}</small>⌄</button>`}).join('')}</div>${gs.filter(([k])=>k===expanded).map(([k,g])=>`<div class="qw-detail">${g.map(c=>detail(c,items)).join('')}</div>`).join('')}`};return `<section class="card finance-section gw-wallet qw-wallet"><details ${gwOpen?'open':''} ontoggle="gwOpen=this.open"><summary class="fh-account fh-wallet-tile"><span class="fh-icon">👑</span><span>Queen’s Wallet</span><strong>${rxM(total/100)}</strong><small>Available spending power</small><span class="fh-arrow" aria-hidden="true">⌄</span></summary><div class="gw-hero"><h3>👑 The Queen’s Wallet</h3><p>Free money is still money, darling.</p><div class="qw-total">${rxM(total/100)}</div><p>Available spending power</p><div class="qw-metrics">${[['Gift cards',sum(gifts,available)],['Available rewards',sum(rewards,available)],['Unredeemed value',earned],['Reserved',reserved]].map(([l,v])=>`<div>${l}<strong>${rxM(v/100)}</strong></div>`).join('')}</div><p>Lifetime recorded redemptions · ${rxM(saved/100)}</p></div>${rxButtons([['+ Add card','gwAdd()'],...(!w.chapter42History?[['Record $180 Disney redemption','gwImportDisney()']]:[])])}<div class="qw-filter">${[['all','All'],['gift','Gift cards'],['reward','Rewards']].map(([v,l])=>`<button class="btn ${filter===v?'':'secondary'}" onclick="qwFilter('${v}')">${l}</button>`).join('')}</div>${filter!=='reward'?draw(gifts.filter(c=>!exhausted.includes(c)),'🎁 Gift Card Stash'):''}${filter!=='gift'?draw(rewards,'✨ Rewards Royalty'):''}${exhausted.length?`<details><summary>Spent gift cards · ${exhausted.length}</summary>${exhausted.map(c=>detail(c,items)).join('')}</details>`:''}${royalArchive(all,items)}</details></section>`};
