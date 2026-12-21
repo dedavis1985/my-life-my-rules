@@ -4196,16 +4196,58 @@ function gwApplyHistory(f,old,x){
 }
 const gwCommitBase=wmCommit;wmCommit=function(f,x,d){try{if(x!=null)gwApplyHistory(f,nutritionRead(),x);return gwCommitBase(f,x,d)}catch(e){mlmrToast(e.message);return false}};
 const gwChangeBase=gwChange;gwChange=function(c,kind,amount,note){if(['reconcile','redeem'].includes(kind)){let next=kind==='reconcile'?gwCents(amount):c.balance-gwCents(amount);if(next<gwReserved(c,gwActiveItems(nutritionRead()))&&!String(note).startsWith('Purchase: '))throw Error('Balance would fall below reserved funds. Release reservations first.')}return gwChangeBase(c,kind,amount,note)};
-const gwDashboardBase=rsDashboard;rsDashboard=function(items,x){let h=gwDashboardBase(items,x),cards=financeRead().giftWallet.cards;return h.replace(/(<summary[^>]*>)([\s\S]*?)(<\/summary>)/g,(m,a,b,c)=>{let store=rsProfiles(x).find(z=>b.includes(escapeHtml(z)));if(!store)return m;let eligible=cards.filter(z=>gwEligible(z,{store}));return eligible.length?a+b.replace(/<\/span>$/,'')+'<small class="gw-store-balance">💳 '+fmMoney(eligible.reduce((t,z)=>t+Math.max(0,z.balance-gwReserved(z,gwActiveItems(x))),0)/100)+'</small></span>'+c:m})};
+const gwDashboardBase=rsDashboard;
+function gwShoppingFunds(cards,active,store){
+ const avail=c=>Math.max(0,Number(c.balance||0)-gwReserved(c,active));
+ const valid=cards.filter(c=>!c.archived);
+ return {shared:valid.filter(c=>c.type==='general').reduce((t,c)=>t+avail(c),0),restricted:valid.filter(c=>c.type!=='general'&&gwEligible(c,{store})).reduce((t,c)=>t+avail(c),0)};
+}
+rsDashboard=function(items,x){
+ let h=gwDashboardBase(items,x),cards=financeRead().giftWallet.cards,active=gwActiveItems(x);
+ let doc=new DOMParser().parseFromString(h,'text/html');
+ for(let panel of doc.querySelectorAll('details.rc2-store[data-wm-key]')){
+   const store=panel.getAttribute('data-wm-key').slice(4),funds=gwShoppingFunds(cards,active,store),label=panel.querySelector(':scope > summary > span:nth-child(2)');
+   if(label&&funds.restricted>0){let n=doc.createElement('small');n.className='gw-store-balance';n.textContent='💳 Store-specific funds · '+fmMoney(funds.restricted/100);label.append(n)}
+ }
+ const shared=gwShoppingFunds(cards,active,'').shared,hero=doc.querySelector('.rc2-hero');
+ if(shared>0&&hero){const n=doc.createElement('p');n.className='gw-shared-funds';n.textContent='💳 Shared prepaid funds · '+fmMoney(shared/100)+' available across stores, not per store';hero.append(n)}
+ return doc.body.innerHTML;
+};
 </script>
 <style>
-.gw-wallet .gw-card{background:linear-gradient(125deg,#244e46,#397f52);color:white;padding:18px;border-radius:18px;margin:12px 0;overflow-wrap:anywhere}.gw-wallet .gw-card.rewards{background:linear-gradient(125deg,#302341,#634b80)}.gw-wallet .gw-card.general{background:linear-gradient(125deg,#24354e,#526b91)}.gw-card h3,.gw-card h2,.gw-card small,.gw-card summary{color:inherit!important;margin:4px 0}.gw-card button{margin:4px 4px 4px 0}.gw-card details{margin-top:8px}.gw-wallet .gw-hero,.royal-extra-hero{background:linear-gradient(125deg,#302341,#77536e);color:white;padding:16px;border-radius:16px;margin:10px 0}.royal-extra-hero h3,.gw-hero h3{color:white!important}.gw-store-balance{color:#23745c;font-weight:700!important;margin-top:5px}.rc2-store summary>span:nth-child(2){flex:1;min-width:0;word-break:normal;overflow-wrap:break-word}.rc2-store summary>.rc2-icon{flex:none}.royal-extra-actions{display:flex;flex-wrap:wrap;gap:6px}.royal-extra-record{overflow-wrap:anywhere}.life-form-modal{max-height:90dvh;overflow:auto!important}
+.gw-wallet .gw-card{background:linear-gradient(125deg,#244e46,#397f52);color:white;padding:18px;border-radius:18px;margin:12px 0;overflow-wrap:anywhere}.gw-wallet .gw-card.rewards{background:linear-gradient(125deg,#302341,#634b80)}.gw-wallet .gw-card.general{background:linear-gradient(125deg,#24354e,#526b91)}.gw-card h3,.gw-card h2,.gw-card small,.gw-card summary{color:inherit!important;margin:4px 0}.gw-card button{margin:4px 4px 4px 0}.gw-card details{margin-top:8px}.gw-wallet .gw-hero,.royal-extra-hero{background:linear-gradient(125deg,#302341,#77536e);color:white;padding:16px;border-radius:16px;margin:10px 0}.royal-extra-hero h3,.gw-hero h3{color:white!important}.gw-shared-funds{font-weight:700;line-height:1.5;overflow-wrap:anywhere}.gw-store-balance{color:#23745c;font-weight:700!important;margin-top:5px}.rc2-store summary>span:nth-child(2){flex:1;min-width:0;word-break:normal;overflow-wrap:break-word}.rc2-store summary>.rc2-icon{flex:none}.royal-extra-actions{display:flex;flex-wrap:wrap;gap:6px}.royal-extra-record{overflow-wrap:anywhere}.life-form-modal{max-height:90dvh;overflow:auto!important}
 </style>
 <script id="royal-wallet-work-social">
 const rxE=escapeHtml,rxM=fmMoney;
 function rxButtons(actions){return '<div class="royal-extra-actions">'+actions.map(([label,fn])=>`<button class="btn secondary" onclick="${fn}">${label}</button>`).join('')+'</div>'}
 gwHtml=function(){let w=financeRead().giftWallet,items=gwActiveItems(nutritionRead()),cards=w.cards.filter(c=>!c.archived),total=cards.reduce((a,c)=>a+c.balance,0),reserved=cards.reduce((a,c)=>a+gwReserved(c,items),0);return `<section class="card finance-section gw-wallet"><details ${gwOpen?'open':''} ontoggle="gwOpen=this.open"><summary>💳 The Queen’s Gift Card Wallet · ${rxM((total-reserved)/100)} available</summary><div class="gw-hero"><h3>Extra spending power</h3><p>Balance ${rxM(total/100)} · Reserved ${rxM(reserved/100)}</p></div>${rxButtons([['+ Add card','gwAdd()'],...(!w.chapter42History?[['Record $180 Disney redemption','gwImportDisney()']]:[])])}${royalGroups(cards,items,c=>{let r=gwReserved(c,items);return `<div class="gw-card ${c.type}"><small>${c.type==='rewards'?'✨ Reloadable rewards':c.type==='general'?'💳 General prepaid':'🎁 Store gift card'}</small><h3>${rxE(c.name)}</h3>${c.nickname?`<small>${rxE(c.nickname)}</small>`:''}<h2>${rxM(c.balance/100)}</h2><small>Available ${rxM((c.balance-r)/100)} · Reserved ${rxM(r/100)}</small>${c.type==='rewards'?`<p>Earned, not loaded: ${rxM(c.earned/100)}<br>Lifetime redeemed: ${rxM((c.history||[]).filter(h=>['redeem','historical redemption'].includes(h.kind)).reduce((a,h)=>a+h.amount,0)/100)}</p>`:''}${rxButtons([[c.type==='rewards'?'Manage Rewards':'Manage Card',`gwUpdate('${c.id}')`],['⚙️',`royalCardSettings('${c.id}')`]])}<details><summary>History</summary>${(c.history||[]).slice().reverse().map(h=>`<p>${rxE(h.date.slice(0,10))} · ${rxE(h.kind)} · ${rxM(h.amount/100)} · ${rxE(h.note||'')}</p>`).join('')||'No history yet.'}</details></div>`})}${royalArchive(w.cards,items)}</details></section>`};
-async function rxCardEdit(id){let f=financeRead(),c=f.giftWallet.cards.find(c=>c.id===id);if(!c)return;let q=await lifeForm('Edit card',[['nickname','Nickname',c.nickname||''],['expiration','Expiration (optional)',c.expiration||'','date']]);if(!q)return;Object.assign(c,q);if(financeWrite(f))render()}
+// Correct card classification in place; no balances or payment history are rewritten.
+function gwCardDetailsPatch(c,q,active,programs=[]){
+ let name=String(q.name||'').trim(),type=q.type,store=type==='general'?'':String(q.store||'').trim();
+ if(!name||!['store','general','rewards'].includes(type))throw Error('Enter a card name and choose a card type.');
+ if(type!=='general'&&!store)throw Error('Enter the eligible merchant for this restricted card.');
+ let classificationChanged=type!==c.type||rsNorm(store)!==rsNorm(c.store);
+ if(type!=='rewards'&&c.type==='rewards'&&(Number(c.earned)>0||Number(c.rewardPoints)>0))throw Error('Reconcile unredeemed rewards before changing this card type.');
+ if(classificationChanged&&programs.some(p=>p.royalRules?.cardId===c.id))throw Error('This card is linked to a loyalty program. Unlink it there before changing its type or merchant.');
+ let draft={...c,name,type,store,nickname:String(q.nickname||'').trim(),expiration:q.expiration||''};
+ if(classificationChanged){
+   let conflicts=active.filter(i=>(i.gwAlloc||[]).some(a=>a.cardId===c.id&&a.cents>0)&&!gwEligible({...draft,archived:false},i));
+   if(conflicts.length)throw Error('Release incompatible gift-card reservations in Shopping & Errands first: '+conflicts.map(i=>i.name).join(', ')+'. No changes saved.');
+ }
+ if(c.type!=='rewards'&&type==='rewards'){draft.rewardUnit='cash';draft.earned=Number(c.earned)||0}
+ return {name:draft.name,type:draft.type,store:draft.store,nickname:draft.nickname,expiration:draft.expiration,...(c.type!=='rewards'&&type==='rewards'?{rewardUnit:draft.rewardUnit,earned:draft.earned}:{})};
+}
+async function rxCardEdit(id){
+ let f=financeRead(),c=f.giftWallet.cards.find(c=>c.id===id);if(!c)return;
+ let q=await lifeForm('Edit card details',[['name','Card name',c.name||''],['type','Card type',c.type||'store','select',[['store','Store-specific gift card / issued reward'],['general','General prepaid (usable at multiple merchants)'],['rewards','Reloadable rewards']]],['store','Eligible merchant (required for store-specific or rewards; ignored for general)',c.store||''],['nickname','Nickname',c.nickname||''],['expiration','Expiration (optional)',c.expiration||'','date']]);
+ if(!q)return;
+ try{
+  f=financeRead();c=f.giftWallet.cards.find(c=>c.id===id);if(!c)throw Error('Card not found.');
+  const n=nutritionRead(),patch=gwCardDetailsPatch(c,q,gwActiveItems(n),f.giftWallet.loyaltyPrograms||[]);
+  Object.assign(c,patch);
+  if(financeWrite(f)){gwOpen=true;render();mlmrToast('Card details saved · balance and history unchanged.')}
+ }catch(e){mlmrToast(e.message)}
+}
 async function rxReward(id,kind){let q=await lifeForm(kind==='earn'?'Record earned rewards':'Load redemption card',[['amount','Amount ($)',0,'number']]);if(!q)return;try{let f=financeRead();gwChange(f.giftWallet.cards.find(c=>c.id===id),kind,q.amount);if(financeWrite(f))render()}catch(e){mlmrToast(e.message)}}
 gwAdd=async function(){let t=await lifeForm('Choose card type',[['type','Card type','store','select',[['store','Store gift card'],['general','General prepaid'],['rewards','Reloadable rewards']]]]);if(!t)return;let unit='cash';if(t.type==='rewards'){let u=await lifeForm('Reward units',[['unit','Earned as','cash','select',[['cash','Cash / reward dollars'],['points','Points convertible to cash']]]]);if(!u)return;unit=u.unit}let stores=rsProfiles(nutritionRead()),q=await lifeForm('Add to your wallet',[...(t.type==='store'?[['store','Store',stores[0]||'__other','select',[...stores.map(s=>[s,s]),['__other','Other']]]]:[['name','Card name',t.type==='general'?'Visa gift card':'Disney Redemption Card']]),['balance','Current balance ($)',0,'number'],...(t.type==='rewards'?[...(unit==='points'?[['points','Actual unredeemed points',0,'number'],['rate','Cash value of one point ($)',.01,'number']]:[['earned','Earned, not loaded ($)',0,'number']]),['store','Eligible merchant','Disney']]:[]),['nickname','Nickname (optional)',''],['expiration','Expiration (optional)','','date']]);if(!q)return;if(q.store==='__other'){let v=await lifeForm('New store',[['store','Store name','']]);if(!v?.store.trim())return;q.store=v.store.trim();let n=nutritionRead();(n.cqFuel.shoppingStores||=[]).push(q.store);if(!nutritionWrite(n))return}try{let name=(t.type==='store'?q.store:q.name).trim();if(!name)throw Error('Enter card name');let f=financeRead();f.giftWallet.cards.push({id:tcUid(),name,type:t.type,store:q.store||'',balance:gwCents(q.balance),earned:unit==='points'?gwPointValue(q.points,q.rate):gwCents(q.earned||0),...(t.type==='rewards'?{rewardUnit:unit,...(unit==='points'?{rewardPoints:gwPointCount(q.points),pointValue:gwPointRate(q.rate)}:{})}:{}),nickname:q.nickname,expiration:q.expiration,history:[]});if(financeWrite(f)){gwOpen=true;render()}}catch(e){mlmrToast(e.message)}};
 const rxWorkBase=workSection;let rxWorkOpen=false;
