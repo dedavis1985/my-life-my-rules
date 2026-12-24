@@ -2926,6 +2926,11 @@ function forecastShopping(n,f,today,limit){
 }
 function wvPending(f){return f.entries.filter(e=>e.id.startsWith('wv-pending-')&&!f.statuses[e.id+'|'+e.date]);}
 function wvQueuedAmount(f,id,month){return wvPending(f).filter(e=>e.vaultPlanId===id&&(!month||e.vaultMonth===month)).reduce((n,e)=>n+Number(e.amount),0);}
+function aiEntryKey(e){return e.id+'|'+e.date}
+function aiPending(f,planId=null){return f.entries.filter(e=>e.adInstallment&&(planId===null||e.adInstallment.planId===planId)&&!f.statuses[aiEntryKey(e)]&&!f.occurrences[aiEntryKey(e)]?.skipped&&!e.retiredAfter)}
+function aiDue(f,e,today){let date=f.occurrences[aiEntryKey(e)]?.postingDate||e.date;return date<today?today:date}
+function aiPendingAmount(f,planId,month=null,today=iso(new Date()),limit='9999-12-31'){return psMoney(aiPending(f,planId).filter(e=>aiDue(f,e,today)<limit&&(!month||aiDue(f,e,today).slice(0,7)===month)).reduce((n,e)=>n+Number(f.occurrences[aiEntryKey(e)]?.amount??e.amount),0))}
+
 function coordinatedForecast(today=iso(new Date()),baselineOnly=false){
  const f=financeRead(),d=debtRead(),n=nutritionRead(),key=today+JSON.stringify([f,d,n.groceries,n.shoppingHistory.map(h=>[h.itemId,h.date,h.due]),r61ShoppingLinks()]);if(!baselineOnly&&coordinatedCache?.key===key)return coordinatedCache.value;
  const plansFirst=rpNormalizePolicy(f.fundingPolicy).order==='plansFirst',highOnly=baselineOnly==='priority1',baseline=baselineOnly?null:coordinatedForecast(today,plansFirst?'allPlans':'priority1');
@@ -2935,10 +2940,10 @@ function coordinatedForecast(today=iso(new Date()),baselineOnly=false){
  const plans=(f.plans||[]).filter(p=>['active','paused'].includes(p.status));
  const rank=Object.fromEntries(plans.map(p=>[p.id,rpEffective(p,d)])),dueNet={},planRemaining={},completion={},planDates={},policy=rpNormalizePolicy(f.fundingPolicy);
  for(const p of plans){
-   planRemaining[p.id]=psMoney(psActual(p).remaining-wvQueuedAmount(f,p.id));
+   planRemaining[p.id]=psMoney(psActual(p).remaining-wvQueuedAmount(f,p.id)-aiPendingAmount(f,p.id,null,today,limit));
    const pending=wvPending(f).filter(e=>e.vaultPlanId===p.id),keys=new Set([...Object.keys(p.months||{}),...Object.keys(p.fixed||{}),...psFunding(p).map(x=>x.month),...(p.links||[]).map(l=>(f.occurrences[l.key]?.postingDate||l.key.split('|').at(-1)||'').slice(0,7)),...pending.map(e=>e.vaultMonth)]);
    dueNet[p.id]=cents([...keys].filter(k=>k&&k<today.slice(0,7)).reduce((sum,k)=>sum+(Number(p.months?.[k])||0)-psSummaryFunded(p,k)-wvQueuedAmount(f,p.id,k),0));
-   planDates[p.id]=pending.map(e=>e.date).sort().at(-1)||'';if(planRemaining[p.id]<=.005)completion[p.id]=planDates[p.id]||'funded';
+   planDates[p.id]=[...pending.map(e=>e.date),...aiPending(f,p.id).map(e=>aiDue(f,e,today)).filter(date=>date<limit)].sort().at(-1)||'';if(planRemaining[p.id]<=.005)completion[p.id]=planDates[p.id]||'funded';
  }
  const accounts=d.accounts.filter(a=>Number(a.balance)>0);for(const a of accounts)balances[a.id]=Number(a.balance);
  const linkedLeft={},linkKey=(p,a)=>JSON.stringify([p.id,a.id]),left=(p,a)=>linkedLeft[linkKey(p,a)]||0,setLeft=(p,a,n)=>linkedLeft[linkKey(p,a)]=cents(Math.max(0,n));for(const a of accounts){let room=balances[a.id];for(const p of plans.filter(p=>psLinkedOutstanding(p,a,d)>0).sort((a,b)=>rank[a.id]-rank[b.id]||String(a.due).localeCompare(String(b.due)))){setLeft(p,a,Math.min(room,psLinkedOutstanding(p,a,d)));room=cents(room-left(p,a));}}
@@ -2952,8 +2957,8 @@ function coordinatedForecast(today=iso(new Date()),baselineOnly=false){
  for(let i=events.length-1;i>=0;i--)if(['bill','minimum'].includes(events[i].kind)&&events[i].date>=from)events.splice(i,1);
  for(let m=from;m<limit;m=fmAddMonths(m,1)){
   let month=m.slice(0,7),rows=cachedRows(month),minimums={};for(const e of shoppingEvents)if(e.date.slice(0,7)===month)add(e.date,e.impact,e.title,'bill');for(const a of accounts)if(m!==first)requiredBalances[a.id]=cents(requiredBalances[a.id]*(1+(Number(a.apr)||0)/1200));
-  if(m===first){for(const e of wvPending(f).filter(e=>e.date<first))add(today,-e.amount,e.title,'bill',undefined,e.id);for(const e of fmReceiptCommitments(f,today))add(e.date,e.impact,e.title,'bill',undefined,e.entryId);}
-  for(const r of rows)if(!r.posted&&!r.skipped&&!r.receiptPending){let a=accounts.find(a=>connectedDebtMatch(a,r)||r.planDebtId===a.id);if(!a&&rtRecurring(fmScheduleView(r,r.scheduledDate))&&d.accounts.some(z=>connectedDebtMatch(z,r)&&z.balance<=0))continue;let date=r.occurrenceDate<today?today:r.occurrenceDate;let impact=fmImpact(r);if(r.estimatedIncome)continue;if(a&&impact<0){if(!r.adjusted&&connectedDebtMatch(a,r)&&Object.hasOwn(a.minimumOverrides||{},month))impact=-Math.min(-impact,monthlyDebtMinimum(a,month));impact=-Math.min(-impact,requiredBalances[a.id]);requiredBalances[a.id]=cents(requiredBalances[a.id]+impact);minimums[a.id]=(minimums[a.id]||0)-impact;}add(date,impact,r.title,'bill',a?.id,r.id);}
+  if(m===first){for(const e of aiPending(f).filter(e=>(f.occurrences[aiEntryKey(e)]?.postingDate||e.date)<first))add(today,-Number(f.occurrences[aiEntryKey(e)]?.amount??e.amount),e.title,'bill',undefined,e.id);for(const e of wvPending(f).filter(e=>e.date<first))add(today,-e.amount,e.title,'bill',undefined,e.id);for(const e of fmReceiptCommitments(f,today))add(e.date,e.impact,e.title,'bill',undefined,e.entryId);}
+  for(const r of rows)if(!r.posted&&!r.skipped&&!r.receiptPending){let a=r.adInstallment?null:accounts.find(a=>connectedDebtMatch(a,r)||r.planDebtId===a.id);if(!a&&rtRecurring(fmScheduleView(r,r.scheduledDate))&&d.accounts.some(z=>connectedDebtMatch(z,r)&&z.balance<=0))continue;let date=r.occurrenceDate<today?today:r.occurrenceDate;let impact=fmImpact(r);if(r.estimatedIncome)continue;if(a&&impact<0){if(!r.adjusted&&connectedDebtMatch(a,r)&&Object.hasOwn(a.minimumOverrides||{},month))impact=-Math.min(-impact,monthlyDebtMinimum(a,month));impact=-Math.min(-impact,requiredBalances[a.id]);requiredBalances[a.id]=cents(requiredBalances[a.id]+impact);minimums[a.id]=(minimums[a.id]||0)-impact;}add(date,impact,r.title,'bill',a?.id,r.id);}
   for(const a of accounts){let paid=cachedPaid(a,month),need=Math.max(0,monthlyDebtMinimum(a,month)-paid-(minimums[a.id]||0));let due=connectedDebtDue(a,month);need=Math.min(need,requiredBalances[a.id]);requiredBalances[a.id]=cents(requiredBalances[a.id]-need);add(due<today?today:due,-need,a.name+' minimum','minimum',a.id);}
  }
  }
@@ -2975,7 +2980,7 @@ function coordinatedForecast(today=iso(new Date()),baselineOnly=false){
   const credited={},opening={...balances},extras={},extraDates={},remaining={},tiers={1:{requested:0,scheduled:0,deferred:0},2:{requested:0,scheduled:0,deferred:0},3:{requested:0,scheduled:0,deferred:0}};
   const jobs=plans.filter(p=>p.status==='active'&&(!highOnly||rank[p.id]===1)).sort((a,b)=>rank[a.id]-rank[b.id]||String(a.due||'9999').localeCompare(String(b.due||'9999'))||String(a.id).localeCompare(String(b.id))).map(p=>{
     const previous=dueNet[p.id]||0;
-    const current=(Number(p.months?.[month])||0)-psSummaryFunded(p,month)-wvQueuedAmount(f,p.id,month);
+    const current=(Number(p.months?.[month])||0)-psSummaryFunded(p,month)-wvQueuedAmount(f,p.id,month)-aiPendingAmount(f,p.id,month,today,limit);
     const carry=Math.max(0,previous);dueNet[p.id]=cents(previous+current);
     // Previously overfunded plans and scheduled savings transfers must not be funded twice.
     let amount=cents(Math.min(Math.max(0,planRemaining[p.id]||0),Math.max(0,dueNet[p.id]))),linked=p.vaultMode==='savings'?[]:accounts.filter(a=>left(p,a)>0).sort((a,b)=>Number(b.name===p.account)-Number(a.name===p.account));const linkedTotal=()=>linked.reduce((n,a)=>n+left(p,a),0);
@@ -3701,7 +3706,7 @@ function pcWireRecipients(form,target){let root=form.querySelector('.pc-recipien
 function pcReadRecipients(form,p){let members=[],b={};for(let row of form.querySelectorAll('[data-person]'))if(row.querySelector('[data-member]').checked){let n=row.dataset.person,v=row.querySelector('[data-budget]').value;members.push(n);if(v!==''){if(!Number.isFinite(+v)||+v<0)throw Error('Enter valid recipient budgets.');b[n]=+v}}for(let i of p.checklist||[])for(let n of i.people||[])if(!members.includes(n))throw Error('Reassign existing items before removing '+n+'.');return {pcMembers:members,pcBudgets:b}}
 pcManage=function(id){let p=psPlans().find(x=>x.id===id);if(!p)return;let d=document.createElement('dialog');d.className='mlmr-native-modal pc-modal';let t=pcThemes[pcTheme(p)];d.innerHTML=`<form class="mlmr-dialog-panel pc-form"><div class="pc-hero" style="background:${t[2]}"><small>${t[0]} ${t[1]}</small><h3>Recipients &amp; Budgets</h3><em>Generosity is lovely. Financial boundaries are lovelier.</em></div>${pcRecipientFields(p)}<p data-error role="alert"></p><button class="btn">Save</button><button type="button" class="btn secondary" data-cancel>Cancel</button></form>`;document.body.append(d);let form=d.querySelector('form');form.querySelector('details').open=true;pcWireRecipients(form,()=>Number(p.target)||0);d.querySelector('[data-cancel]').onclick=()=>d.close();d.onclose=()=>d.remove();form.onsubmit=e=>{e.preventDefault();try{let f=financeRead(),q=f.plans.find(x=>x.id===id);Object.assign(q,pcReadRecipients(form,q));pcRemember(f,q.pcMembers);if(financeWrite(f)){d.close();pcRefresh(id)}}catch(err){form.querySelector('[data-error]').textContent=err.message}};d.showModal()};
 function pcShareStats(items,n){return pcStats(items.map(i=>{let names=[...new Set(i.people||[])],j=names.indexOf(n);return j<0?i:{...i,cost:pcSplit(i.cost,names.length,j),actual:i.actual==null?null:pcSplit(i.actual,names.length,j)}}))}
-pcHtml=function(p){let a=p.checklist||[],t=pcStats(a),budget=Number(p.target)||0,b=pcMigratedBudgets(p),groups=pcMembers(p);if(a.some(i=>!i.people?.length))groups.push('General');let h=`<details class="pc-list"><summary>🛍️ Purchase &amp; booking checklist (${a.length})</summary><div class="finance-grid pc-metrics">${[['Ideas',t.ideas],['Planned purchases',t.planned],['Purchased / booked',t.spent],['Remaining budget',budget-t.spent],['After planned purchases',budget-t.spent-t.planned],['If all ideas purchased',budget-t.spent-t.planned-t.ideas]].map(([k,v])=>pcMetric(k,v)).join('')}</div><p class="muted">Ideas are possibilities, not commitments. Purchases update plan utilization; checking transactions remain separate until recorded.</p><button class="btn" onclick="pcEdit('${p.id}')">+ Add item</button> <button class="btn secondary" onclick="pcManage('${p.id}')">Recipients &amp; Budgets</button>`;for(let n of groups){let items=a.filter(i=>n==='General'?!i.people?.length:i.people?.includes(n)),v=pcShareStats(items,n),limit=b[n];h+=`<details class="pc-recipient-card"><summary>${escapeHtml(n)} · ${items.length} ${items.length===1?'item':'items'}<span class="pc-group-total">${[['Spent',v.spent],['Planned',v.planned],['Ideas',v.ideas],...(limit==null?[]:[['Budget',limit]])].map(([label,value])=>`<span><small>${label}</small><strong>${fmMoney(value)}</strong></span>`).join('')}</span></summary><div class="finance-grid">${pcMetric('Ideas',v.ideas)}${pcMetric('Planned',v.planned)}${pcMetric('Purchased',v.spent)}${limit==null?'':pcMetric('Remaining budget',limit-v.spent)+pcMetric('After planned purchases',limit-v.spent-v.planned)+pcMetric('If all ideas purchased',limit-v.spent-v.planned-v.ideas)}</div>`;for(let i of items){let names=[...new Set(i.people||[])],j=names.indexOf(n),share=j<0?pcAmount(i):pcSplit(pcAmount(i),names.length,j);h+=`<div class="ps-month-card"><b>${escapeHtml(i.name)}</b><div>${escapeHtml(i.category)} · ${escapeHtml(i.status)}${i.milestone?' · '+escapeHtml(i.milestone):''}</div><div>${fmMoney(share)}${names.length>1?' share of '+fmMoney(pcAmount(i))+' · '+escapeHtml(names.join(' & ')):''}</div>${i.due?`<div>Buy by ${escapeHtml(i.due)}</div>`:''}${i.opens?`<div>Booking opens ${escapeHtml(i.opens)}</div>`:''}${i.notes?`<p>${escapeHtml(i.notes)}</p>`:''}${/^https?:\/\//i.test(i.url||'')?`<a href="${escapeHtml(i.url)}" target="_blank" rel="noopener noreferrer">Open link</a>`:''}<div><button class="btn secondary" onclick="pcEdit('${p.id}','${i.id}')">Edit</button><select aria-label="Purchase status" onchange="pcEdit('${p.id}','${i.id}',this.value);this.value='${i.status}'">${pcStatuses.map(x=>`<option ${x===i.status?'selected':''}>${x}</option>`).join('')}</select>${i.status===pcStatuses[3]?`<button class="btn secondary" onclick="pcLink('${p.id}','${i.id}')">${i.transactionKey?'Linked payment':'Link payment'}</button>`:''}${i.status==='Idea'?`<button class="btn secondary" onclick="pcCarry('${p.id}','${i.id}')">Move idea</button>`:''}</div></div>`}h+='</details>'}return h+'</details>'};
+pcHtml=function(p){let derived=typeof adPlanChecklistRows==='function'?adPlanChecklistRows(p):[],a=[...(p.checklist||[]),...derived],t=pcStats(a),budget=Number(p.target)||0,b=pcMigratedBudgets(p),groups=[...new Set([...pcMembers(p),...derived.flatMap(i=>i.people||[])])];if(a.some(i=>!i.people?.length))groups.push('General');let h=`<details class="pc-list"><summary>🛍️ Purchase &amp; booking checklist (${a.length})</summary><div class="finance-grid pc-metrics">${[['Ideas',t.ideas],['Planned purchases',t.planned],['Purchased / booked',t.spent],['Remaining budget',budget-t.spent],['After planned purchases',budget-t.spent-t.planned],['If all ideas purchased',budget-t.spent-t.planned-t.ideas]].map(([k,v])=>pcMetric(k,v)).join('')}</div><p class="muted">Ideas are possibilities, not commitments. Manual purchases update plan utilization. Linked adventure bookings are shown here automatically; their financial entries and funding are counted only once.</p><button class="btn" onclick="pcEdit('${p.id}')">+ Add item</button> <button class="btn secondary" onclick="pcManage('${p.id}')">Recipients &amp; Budgets</button>`;for(let n of groups){let items=a.filter(i=>n==='General'?!i.people?.length:i.people?.includes(n)),v=pcShareStats(items,n),limit=b[n];h+=`<details class="pc-recipient-card"><summary>${escapeHtml(n)} · ${items.length} ${items.length===1?'item':'items'}<span class="pc-group-total">${[['Spent',v.spent],['Planned',v.planned],['Ideas',v.ideas],...(limit==null?[]:[['Budget',limit]])].map(([label,value])=>`<span><small>${label}</small><strong>${fmMoney(value)}</strong></span>`).join('')}</span></summary><div class="finance-grid">${pcMetric('Ideas',v.ideas)}${pcMetric('Planned',v.planned)}${pcMetric('Purchased',v.spent)}${limit==null?'':pcMetric('Remaining budget',limit-v.spent)+pcMetric('After planned purchases',limit-v.spent-v.planned)+pcMetric('If all ideas purchased',limit-v.spent-v.planned-v.ideas)}</div>`;for(let i of items){let names=[...new Set(i.people||[])],j=names.indexOf(n),share=j<0?pcAmount(i):pcSplit(pcAmount(i),names.length,j);if(i.adLinkedBooking){h+=adPlanBookingCard(p,i,n,share);continue}h+=`<div class="ps-month-card"><b>${escapeHtml(i.name)}</b><div>${escapeHtml(i.category)} · ${escapeHtml(i.status)}${i.milestone?' · '+escapeHtml(i.milestone):''}</div><div>${fmMoney(share)}${names.length>1?' share of '+fmMoney(pcAmount(i))+' · '+escapeHtml(names.join(' & ')):''}</div>${i.due?`<div>Buy by ${escapeHtml(i.due)}</div>`:''}${i.opens?`<div>Booking opens ${escapeHtml(i.opens)}</div>`:''}${i.notes?`<p>${escapeHtml(i.notes)}</p>`:''}${/^https?:\/\//i.test(i.url||'')?`<a href="${escapeHtml(i.url)}" target="_blank" rel="noopener noreferrer">Open link</a>`:''}<div><button class="btn secondary" onclick="pcEdit('${p.id}','${i.id}')">Edit</button><select aria-label="Purchase status" onchange="pcEdit('${p.id}','${i.id}',this.value);this.value='${i.status}'">${pcStatuses.map(x=>`<option ${x===i.status?'selected':''}>${x}</option>`).join('')}</select>${i.status===pcStatuses[3]?`<button class="btn secondary" onclick="pcLink('${p.id}','${i.id}')">${i.transactionKey?'Linked payment':'Link payment'}</button>`:''}${i.status==='Idea'?`<button class="btn secondary" onclick="pcCarry('${p.id}','${i.id}')">Move idea</button>`:''}</div></div>`}h+='</details>'}return h+'</details>'};
 
 </script>
 
@@ -7103,6 +7108,13 @@ gwHtml=function(){
 .ad-pay-item .ad-actions{grid-column:1/-1;justify-content:flex-end;margin:0}
 .ad-payment .ad-pay-warning{color:#855a2f;font-weight:600}
 .ad-payment .ad-pay-settled{color:#236c43;font-weight:700}
+.ad-booking-recipients{border-top:1px solid #c7dddf;padding-top:9px;gap:8px}
+.ad-booking-recipients>div{min-width:0;overflow-wrap:anywhere}
+.pc-adventure-booking{display:grid;gap:5px;min-width:0;overflow-wrap:anywhere;border-left:3px solid #2a8790}
+.pc-adventure-booking small{display:block;line-height:1.4;color:inherit;opacity:.9}
+.pc-adventure-booking .pc-adventure-warning{color:#855a2f;font-weight:600}
+.pc-adventure-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:4px}
+.pc-adventure-actions button{flex:1 1 115px;min-width:0;white-space:normal}
 .ad-historical{border-top:1px solid #bad2cc;padding-top:9px;display:grid;gap:4px;min-width:0}
 .ad-historical>b{color:#236c43;font-size:.86rem;overflow-wrap:anywhere}
 .ad-historical .ad-actions{justify-content:center;margin:3px 0 0;flex-wrap:wrap}
@@ -7592,7 +7604,7 @@ function adPayPanel(t,x,f=financeRead(),d=debtRead()){
  const id=adArg(t.id),eid=adArg(x.id),payer=adPayer(x),mine=adMyCost(x),paid=adPayTotal(x),historical=adHistoricalTotal(x),rows=adPaymentRows(x),plan=adPlan(t);
  const other=payer&&!adMyPayer(x),credit=adMyPayer(x)?adLinkedCredit(roAccount(d),t,x):0,remaining=mine==null?null:Math.max(0,adRound(mine-paid-historical-credit));
  const record=adMyPayer(x)&&adChosen(x)&&rows.every(p=>adPaySourceState(f,d,p).ok)&&(remaining==null||remaining>0);
- return '<div class="ad-payment"><div class="ad-pay-head"><div><small>Who’s paying?</small><b>'+adE(adPayerLabel(x))+'</b></div>'+adBtn(payer?'Change':'Assign payer','adPayerEdit('+id+','+eid+')')+'</div>'+
+ return '<div class="ad-payment"><div class="ad-pay-head"><div><small>Who’s paying?</small><b>'+adE(adPayerLabel(x))+'</b></div>'+adBtn(payer?'Change':'Assign payer','adPayerEdit('+id+','+eid+')')+'</div>'+adBookingRecipientHtml(t,x,plan)+
  (!payer?'<small>Assign a payer to separate your expenses from gifts.</small>':other?'<small>Covered by someone else · no personal financial entry.</small>':'<div class="ad-pay-totals"><span>My portion <b>'+(mine==null?'Not set':adMoney(mine))+'</b></span><span>My linked payments <b>'+adMoney(paid)+'</b></span>'+(historical?'<span>Paid before app <b>'+adMoney(historical)+'</b></span>':'')+(credit?'<span>Actual onboard credit used <b>'+adMoney(credit)+'</b></span>':'')+(remaining!=null?'<span>Still to record <b>'+adMoney(remaining)+'</b></span>':'')+'</div>')+
  (rows.length?'<details class="ad-pay-history"><summary>'+rows.length+' linked payment'+(rows.length===1?'':'s')+'</summary>'+rows.map(p=>{const valid=adPaySourceState(f,d,p).ok;return '<div class="ad-pay-item"><div><b>'+adE(p.sourceLabel)+'</b><small>'+adE(adDate(p.date))+' · '+adE(p.planId?adPayPlanName(f,p.planId):'No plan allocation')+'</small>'+(valid?'':'<small class="ad-pay-warning">Financial record changed — reconcile before recording again.</small>')+'</div><strong>'+adMoney(p.amount)+'</strong><div class="ad-actions">'+(!p.planId&&plan&&valid?adBtn('Link to spending plan','adPayAttachPlan('+id+','+eid+','+adArg(p.id)+')'):'')+adBtn('Unlink','adPayDetach('+id+','+eid+','+adArg(p.id)+')')+'</div></div>'}).join('')+'</details>':'')+
  (historical?'<div class="ad-historical"><b>✓ Historical payment · adventure only</b><small>'+adE(x.historicalPayment.date?adDate(x.historicalPayment.date)+' · ':'')+'No Finance HQ or spending-plan entry.</small><div class="ad-actions">'+adBtn('Edit historical payment','adHistoricalEdit('+id+','+eid+')')+adBtn('Remove','adHistoricalRemove('+id+','+eid+')')+'</div></div>':'')+
@@ -7602,6 +7614,98 @@ function adPayPanel(t,x,f=financeRead(),d=debtRead()){
  (record&&!historical?adBtn('Paid before app · no financial entry','adHistoricalEdit('+id+','+eid+')'):'')+'</div>';
 }
 
+/* Adventure bookings are read-only projections into the spending-plan checklist.
+   Recipient names are independent of payer, and no checklist funding events are generated. */
+function adBookingNames(names){
+ const seen=new Set();return (Array.isArray(names)?names:[]).filter(n=>typeof n==='string').map(n=>n.trim()).filter(n=>{const k=adNorm(n);if(!k||n==='General'||seen.has(k))return false;seen.add(k);return true});
+}
+function adSelfRecipient(p){
+ const names=p?pcMembers(p):[];return names.find(n=>/^(me|myself|danielle)$/i.test(n))||'Myself';
+}
+function adBookingRecipients(t,x,p=adPlan(t)){
+ if(Array.isArray(x.bookingRecipients))return adBookingNames(x.bookingRecipients);
+ // Danielle explicitly identified these two recipients for this existing Venice booking.
+ // Narrowly scoped to the named adventure and experience; all other bookings remain unassigned until selected.
+ if(adIsItaly(t)&&adNorm(x.title)==='venice in a day'&&(adChosen(x)||adPaymentRows(x).length)){
+  const names=p?pcMembers(p):[];
+  return adBookingNames([adSelfRecipient(p),names.find(n=>/^mom$/i.test(n))||'Mom']);
+ }
+ return [];
+}
+function adBookingRecipientHtml(t,x,p){
+ const people=adBookingRecipients(t,x,p),id=adArg(t.id),eid=adArg(x.id);
+ return '<div class="ad-pay-head ad-booking-recipients"><div><small>Who is this booking for?</small><b>'+adE(people.length?people.join(' & '):'Not assigned')+'</b><small>Recipients, not payment responsibility.</small></div>'+adBtn(people.length?'Edit':'Assign recipients','adBookingRecipientEdit('+id+','+eid+')')+'</div>';
+}
+async function adBookingRecipientEdit(id,eid,planId=''){
+ const t=adFind(id),x=adItems(t).find(z=>z.id===eid);if(!x)return;
+ const p=psPlans().find(z=>z.id===(planId||t.adventurePlanId)),prior=JSON.stringify(x),current=adBookingRecipients(t,x,p||null);
+ const names=adBookingNames([...current,...(p?pcMembers(p):[]),...pcLibrary().filter(n=>!n.hidden).map(n=>n.name),adSelfRecipient(p)]);
+ const q=await lifeForm('Booking recipients · '+x.title,[
+  ...names.map((n,i)=>['person'+i,n,current.includes(n),'checkbox']),
+  ['extra','New recipient (optional)','']
+ ]);if(!q)return;
+ const people=adBookingNames([...names.filter((_,i)=>q['person'+i]),q.extra||'']);
+ if(people.some(n=>n.includes(' & ')))return mlmrToast('Add each recipient as a separate name.');
+ const live=adFind(id),row=adItems(live).find(z=>z.id===eid);
+ if(!row||JSON.stringify(row)!==prior)return mlmrToast('Booking changed. Reopen and try again.');
+ if(adPersist(live,{experiences:adItems(live).map(z=>z.id===eid?{...z,bookingRecipients:people}:z)})){
+  if(planId)pcRefresh(planId);else render();
+  mlmrToast('Booking recipients saved. Payment amounts and plan funding unchanged.');
+ }
+}
+function adPlanOpenBooking(id,eid){
+ const t=adFind(id),x=adItems(t).find(z=>z.id===eid);if(!x)return mlmrToast('Adventure booking no longer exists.');
+ travelGo(id);adHubGo(adIsTravel(x)?'travel':'experiences');
+ requestAnimationFrame(()=>{const card=[...document.querySelectorAll('[data-ad-booking]')].find(el=>el.dataset.adBooking===eid);if(card){card.style.scrollMarginTop='110px';card.scrollIntoView({block:'start'})}});
+}
+function adPlanChecklistRows(p,f=financeRead(),d=debtRead()){
+ const out=[],manual=Array.isArray(p.checklist)?p.checklist:[],a=roAccount(d);
+ for(const t of travelTrips())for(const x of adItems(t)){
+  const current=t.adventurePlanId===p.id,records=adPaymentRows(x),matching=records.filter(r=>r.planId===p.id),valid=matching.filter(r=>adPaySourceState(f,d,r).ok);
+  if(!current&&!matching.length)continue;
+  // Actual payments allocated to this plan plus the still-unpaid personal share of
+  // a currently linked adventure. Historical payments, redeemed credit, other
+  // payers, and payments allocated elsewhere do not use this plan's checklist budget.
+  const gross=adCost(x),personal=adPayer(x)?adMyCost(x):gross,
+   historical=adHistoricalTotal(x),credit=adLinkedCredit(a,t,x),
+   remaining=current&&personal!=null?Math.max(0,adRound(personal-adPayTotal(x)-historical-credit)):0,
+   recorded=adRound(valid.reduce((sum,r)=>sum+Number(r.amount),0));
+  // Existing manual checklist records with matching financial links already count.
+  // Do not create or silently merge them. Suppress their duplicated linked dollars.
+  const covered=valid.reduce((sum,r)=>{
+   if(r.source!=='checking')return sum;
+   const explicit=(p.links||[]).filter(l=>l.key===r.reference&&l.pcItem&&manual.some(i=>i.id===l.pcItem&&i.status===pcStatuses[3])).reduce((n,l)=>n+Number(l.amount||0),0);
+   const byKey=manual.filter(i=>i.status===pcStatuses[3]&&i.transactionKey===r.reference).reduce((n,i)=>n+pcAmount(i),0);
+   return sum+Math.min(Number(r.amount),Math.max(explicit,byKey));
+  },0);
+  const amount=adRound(Math.max(0,recorded+remaining-covered));
+  if(covered>=recorded&&covered>0&&remaining===0&&matching.every(r=>adPaySourceState(f,d,r).ok))continue;
+  const status=valid.length||['Booked','Paid'].includes(x.status)?pcStatuses[3]:x.status==='Selected'?pcStatuses[1]:pcStatuses[0];
+  const possibleDuplicate=manual.some(i=>adNorm(i.name)===adNorm(x.title)&&!i.transactionKey&&!((p.links||[]).some(l=>l.pcItem===i.id)));
+  const budgetAmount=possibleDuplicate?0:amount;
+  out.push({id:'ad-booking:'+t.id+':'+x.id,adLinkedBooking:true,tripId:t.id,expenseId:x.id,name:x.title,category:adIsTravel(x)?'Travel':'Experience',people:adBookingRecipients(t,x,p),status,cost:budgetAmount,actual:status===pcStatuses[3]?budgetAmount:null,
+   bookingTotal:gross,planAmount:amount,recorded,remaining,historical,credit,payer:adPayerLabel(x),payerAssigned:!!adPayer(x),financeReview:matching.length!==valid.length,possibleDuplicate,covered,tripName:t.destination,date:x.date||'',adStatus:x.status,otherPayer:!!adPayer(x)&&!adMyPayer(x)});
+ }
+ return out;
+}
+function adPlanBookingCard(p,i,n,share){
+ const id=adArg(i.tripId),eid=adArg(i.expenseId),pid=adArg(p.id),names=i.people||[];
+ return '<div class="ps-month-card pc-adventure-booking"><b>'+adE(i.name)+'</b><div>'+adE(i.category)+' · '+adE(i.status)+'</div><small>🔗 Adventure · '+adE(i.tripName)+'</small>'+
+  (i.date?'<small>'+adE(adDate(i.date))+'</small>':'')+
+  '<div><b>'+adMoney(share)+'</b>'+(names.length>1?' recipient share of '+adMoney(pcAmount(i))+' · '+adE(names.join(' & ')):' toward this checklist')+'</div>'+
+  (i.bookingTotal!=null?'<small>Booking total: '+adMoney(i.bookingTotal)+'</small>':'<small>Booking cost not set</small>')+
+  '<small>Paid by / assigned payer: '+adE(i.payer)+'</small>'+
+  (i.recorded?'<small>Already linked to this plan: '+adMoney(i.recorded)+' (one payment record)</small>':'')+
+  (i.remaining?'<small>Unpaid personal commitment: '+adMoney(i.remaining)+'</small>':'')+
+  (i.historical?'<small>Paid before app: '+adMoney(i.historical)+' · excluded from plan funding</small>':'')+
+  (i.credit?'<small>Onboard credit: '+adMoney(i.credit)+'</small>':'')+
+  (i.otherPayer?'<small>Covered by someone else · no personal plan expense</small>':'')+
+  (i.possibleDuplicate?'<small class="pc-adventure-warning">Matching manual checklist item — linked booking excluded from checklist totals to avoid double counting. Review the manual item.</small>':'')+
+  (i.covered?'<small>Already represented in a manual linked item: '+adMoney(i.covered)+'</small>':'')+
+  (i.financeReview?'<small class="pc-adventure-warning">A payment link needs reconciliation in Adventures; no new charge was added.</small>':'')+
+  (!names.length?'<small>Assign recipients to show this under their names.</small>':'')+
+  '<div class="pc-adventure-actions">'+adBtn('Edit recipients','adBookingRecipientEdit('+id+','+eid+','+pid+')')+adBtn('Open adventure','adPlanOpenBooking('+id+','+eid+')')+'</div></div>';
+}
 function adLinkedCredit(a,t,x,base=null){return adRound((base?.uses||a?.royalOne?.boutique?.uses||[]).filter(u=>u.tripId===t.id&&u.experienceId===x.id).reduce((n,u)=>n+(Number(u.amount)||0),0))}
 function adProjectedWishes(a,b){
  const seen=new Set(b.wishlist.map(w=>w.tripId+'|'+adNorm(w.title)));
@@ -7722,7 +7826,7 @@ function adExperienceCard(t,x){
  let reward=(credit||!adIsTravel(x)&&roEligibleTrip(t))?'<small class="ad-exp-reward">'+(!adIsTravel(x)&&x.reward&&(!adPayer(x)||adMyPayer(x))?(['Selected','Booked'].includes(status)?'💳 Linked Royal ONE wish':'💳 Reward preference saved'):'')+(credit?' · '+adMoney(credit)+' actual credit used':'')+'</small>':'';
  const meta=adIsTravel(x)?[x.place,adTravelRange(x)].filter(Boolean).map(adE).join(' · '):[x.place,x.type,x.duration,x.level].filter(Boolean).map(adE).join(' · ');
  const cost=adCost(x),showPer=price!=null&&(adGuests(x)>1||price!==cost);
- return '<article class="ad-exp-card"><div class="ad-exp-content"><div class="ad-exp-top"><span class="ad-status" data-ad-status="'+adE(status)+'">'+adE(status)+'</span>'+(x.alternative?'<small>Choose one · '+adE(x.alternative)+'</small>':'')+'</div><div class="ad-exp-heading"><h4>'+adE(x.title)+'</h4><strong>'+adE(adCostLabel(x))+'</strong></div>'+(meta?'<p class="ad-exp-meta">'+meta+'</p>':'')+(showPer?'<small class="ad-exp-price-note">'+adMoney(price)+(adIsTravel(x)?' estimated total':' per guest'+(adGuests(x)>1?' × '+adGuests(x):''))+'</small>':'')+(savings?'<small class="ad-exp-price-note">Was '+adMoney(regular)+(adIsTravel(x)?' total · ':' per guest · ')+adMoney(savings)+' advertised savings</small>':'')+reward+
+ return '<article class="ad-exp-card" data-ad-booking="'+adE(x.id)+'"><div class="ad-exp-content"><div class="ad-exp-top"><span class="ad-status" data-ad-status="'+adE(status)+'">'+adE(status)+'</span>'+(x.alternative?'<small>Choose one · '+adE(x.alternative)+'</small>':'')+'</div><div class="ad-exp-heading"><h4>'+adE(x.title)+'</h4><strong>'+adE(adCostLabel(x))+'</strong></div>'+(meta?'<p class="ad-exp-meta">'+meta+'</p>':'')+(showPer?'<small class="ad-exp-price-note">'+adMoney(price)+(adIsTravel(x)?' estimated total':' per guest'+(adGuests(x)>1?' × '+adGuests(x):''))+'</small>':'')+(savings?'<small class="ad-exp-price-note">Was '+adMoney(regular)+(adIsTravel(x)?' total · ':' per guest · ')+adMoney(savings)+' advertised savings</small>':'')+reward+
  (x.note||x.source?adDisclosure('exp-note:'+x.id,'Details & quote source',adText(x.note)+(x.source?'<p class="muted">'+adE(x.source)+' · starting estimate; confirm for your sailing.</p>':'')):'')+
  '<div class="ad-actions">'+(['Considering','Selected'].includes(status)?adBtn(chosen?'Unselect':adIsTravel(x)?'Select cost':'Select experience','adExpQuick('+id+','+eid+')',chosen):'')+adBtn('Edit','adExpEdit('+id+','+eid+')')+(a&&!adIsTravel(x)&&chosen&&(!adPayer(x)||adMyPayer(x))&&roCredit(a,t.id).remaining>0&&(adMyCost(x)==null||adSettledTotal(x)+credit<adMyCost(x)-.004)?adBtn('Record credit used','roCreditSpend('+id+','+eid+')'):'')+'</div>'+
  adPayPanel(t,x)+'<details class="ad-more"><summary>More options</summary><div class="ad-actions">'+adBtn(adIsTravel(x)?'Move to Experiences':'Move to Travel & accommodations','adMoveExpense('+id+','+eid+')')+adBtn(adIsTravel(x)?'Remove travel expense':'Remove experience','adExpRemove('+id+','+eid+')')+'</div></details></div></article>';
@@ -7786,5 +7890,223 @@ const adBaseTravel=travelSection;
 travelSection=function(){const t=travelActive?adFind(travelActive):null;if(t)return adHub(t);return adBaseTravel.apply(this,arguments)};
 const adOldTravelOpen=travelOpen;
 travelOpen=function(id=null){adOldTravelOpen(id);const t=id?adFind(id):null,f=document.getElementById('travelForm'),field=f?.elements?.itinerary?.closest('label');if(field)field.hidden=!!(t&&adDays(t).length)};
+</script>
+<style id="adventure-installments-css">
+.ai-start{margin:10px 0}.ai-start .btn{width:100%}.ai-panel{box-sizing:border-box;min-width:0;margin:12px 0;padding:13px;border:1px solid #bdd5d6;border-radius:15px;background:#eef6f5;color:#204653;text-align:left;overflow-wrap:anywhere}.ai-panel h4{margin:0;color:#173847;font-size:1.05rem}.ai-header{display:flex;align-items:center;justify-content:space-between;gap:10px}.ai-header>div{min-width:0}.ai-header>b{white-space:nowrap;color:#245964}.ai-panel small{display:block;font-size:.82rem;line-height:1.35;color:#44636d}.ai-amounts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,100px),1fr));gap:6px;margin:12px 0}.ai-amounts>div{background:#fff;border-radius:10px;padding:8px;min-width:0}.ai-amounts b{display:block;margin-top:3px;color:#183b48;font-size:1rem}.ai-panel progress{width:100%;height:9px;accent-color:#24848a;margin:0 0 8px}.ai-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 9px;padding:10px 0;border-top:1px solid #c9dede;align-items:start}.ai-row>div{min-width:0}.ai-row>strong{white-space:nowrap}.ai-row-actions{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}.ai-row-actions .btn{font-size:.82rem;padding:7px 10px;margin:0}.ai-panel>.ad-actions{margin:8px 0 0}.ai-plan{margin-top:14px}.ai-plan .ai-amounts{grid-template-columns:repeat(2,minmax(0,1fr))}
+</style>
+<script>
+/* Adventure installment schedules. Pending checking withdrawals are commitments,
+   not completed expenses; the checking ledger remains the only money source. */
+function aiSchedule(x){return x?.installmentSchedule?.version===1?x.installmentSchedule:null}
+function aiRows(x){return aiSchedule(x)?.rows||[]}
+function aiFindEntry(f,key){return f.entries.find(e=>e.adInstallment&&aiEntryKey(e)===key)}
+function aiRecord(f,key){
+ const e=aiFindEntry(f,key),meta=e?.adInstallment,t=meta&&adFind(meta.tripId),x=t&&adItems(t).find(v=>v.id===meta.itemId),s=aiSchedule(x),r=s?.rows.find(v=>v.key===key&&v.id===meta.id);
+ return e&&r?{e,t,x,s,r}:null;
+}
+function aiGet(id,eid){const t=adFind(id),x=adItems(t).find(v=>v.id===eid);return {t,x}}
+function aiVenice(t,x){return adIsItaly(t)&&adNorm(x.title)==='venice in a day'}
+function aiState(f,d,x,r){
+ const e=aiFindEntry(f,r.key),p=adPaymentRows(x).find(p=>p.reference===r.key);
+ if(!e||adPayRound(e.amount)!==r.amount||adPayRound(f.occurrences[r.key]?.amount??e.amount)!==r.amount||e.date!==r.due||e.adInstallment.id!==r.id||e.adInstallment.planId!==aiSchedule(x).planId)return 'Review';
+ if(p)return adPaySourceState(f,d,p).ok?'Paid':'Review';
+ return f.statuses[r.key]||f.occurrences[r.key]?.skipped?'Review':'Pending';
+}
+function aiCandidates(f,d,date,amount){
+ return fmRows(date.slice(0,7)).filter(r=>!r.skipped&&r.occurrenceDate===date&&adPayRound(r.amount)===amount&&adPayIsCheckingExpense(r,d));
+}
+function aiCanAdopt(f,r){
+ const e=f.entries.find(e=>e.id===r.id);
+ return e&&e.frequency==='once'&&e.date===r.scheduledDate&&!e.adInstallment&&!e.adventurePaymentId&&!e.retiredAfter&&!f.statuses[r.statusKey]&&!f.occurrences[r.statusKey]?.adventurePaymentId&&!f.occurrences[r.statusKey]?.receiptBankPending&&!f.occurrences[r.statusKey]?.postingDate&&adPayRound(e.amount)===adPayRound(r.amount)&&!f.plans.some(p=>(p.links||[]).some(l=>l.key===r.statusKey)||(p.funding||[]).some(l=>l.key===r.statusKey))&&!nutritionRead().shoppingHistory.some(h=>h.financeKey===r.statusKey||h.rsReceipt===r.statusKey)&&!e.rsItems;
+}
+function aiBuild(t,x,f,d,q){
+ if(aiSchedule(x))throw Error('An installment schedule already exists.');
+ if(!adMyPayer(x)||!adChosen(x))throw Error('Assign your payer and select or book the item first.');
+ if(adPaymentRows(x).some(p=>!adPaySourceState(f,d,p).ok))throw Error('Reconcile existing payments before creating a schedule.');
+ const total=adPayAmount(q.total),provider=String(q.provider||'').trim(),planId=t.adventurePlanId||'';
+ if(!total||!provider)throw Error('Enter the confirmed total and payment provider.');
+ if(planId&&!adPayValidPlan(f.plans.find(p=>p.id===planId)))throw Error('The linked spending plan must be active or paused.');
+ if(adPaymentRows(x).some(p=>p.planId&&p.planId!==planId))throw Error('Existing payments belong to a different spending plan. Review the adventure link first.');
+ let next={...x,actual:total,status:'Booked'};
+ if(!adIsTravel(x)){const guests=Number(q.guests);if(!Number.isInteger(guests)||guests<1||guests>50)throw Error('Enter 1–50 guests.');next.guests=guests;}
+ if(adPayer(x)==='shared'){next.myShare=adPayAmount(q.myShare);if(!next.myShare||next.myShare>total)throw Error('Enter your portion of the total.')}
+ adPayCheckPayer(next);
+ const credit=adLinkedCredit(roAccount(d),t,next),remaining=adRound(adMyCost(next)-adSettledTotal(next)-credit);
+ if(remaining<=0)throw Error('The total must exceed your already recorded payments and credit.');
+ if(!q.rows.length||q.rows.length>24||q.rows.some(r=>!adISO(r.due)||!adPayAmount(r.amount))||adRound(q.rows.reduce((n,r)=>n+Number(r.amount),0))!==remaining)throw Error('The scheduled installments must equal the unpaid personal portion of '+adMoney(remaining)+'.');
+ const rows=[],used=new Set();
+ for(const [i,r] of q.rows.entries()){
+  const due=adISO(r.due),amount=adPayAmount(r.amount),iid='ai-'+royalTripId(),meta={id:iid,tripId:t.id,itemId:x.id,planId,provider};
+  let e,created=!r.existingKey;
+  if(r.existingKey){
+   const found=aiCandidates(f,d,due,amount).find(v=>v.statusKey===r.existingKey);
+   if(!found||!aiCanAdopt(f,found)||used.has(r.existingKey))throw Error('A selected pending transaction is no longer available.');
+   e=f.entries.find(e=>e.id===found.id);e.adInstallment=meta;
+  }else{
+   e={id:'adv-installment-'+iid,type:'expense',title:provider+' · '+x.title+' · installment '+(adPaymentRows(x).length+i+1),amount,date:due,frequency:'once',classification:'review',direction:'out',shopInclude:false,notes:'Adventure installment · '+t.destination,adInstallment:meta};
+   if(f.entries.some(v=>v.id===e.id))throw Error('Duplicate installment ID. Reopen the schedule.');
+   f.entries.push(e);
+  }
+  const key=aiEntryKey(e);used.add(key);rows.push({id:iid,key,due,amount,created});
+ }
+ next.installmentSchedule={version:1,provider,planId,total,personal:adMyCost(next),rows};
+ return next;
+}
+async function aiSetup(id,eid){
+ let {t,x}=aiGet(id,eid);if(!x)return;
+ if(aiSchedule(x))return mlmrToast('An installment schedule is already saved.');
+ if(!adMyPayer(x)||!adChosen(x))return mlmrToast('Assign Me or Shared and select or book the expense first.');
+ const f=financeRead(),d=debtRead(),sig=adPaySnapshot(),initial=JSON.stringify(x),initialPlan=t.adventurePlanId||'',venice=aiVenice(t,x),paid=adSettledTotal(x),credit=adLinkedCredit(roAccount(d),t,x);
+ const preset=venice&&paid===97.46&&credit===0;
+ const q=await lifeForm('Installment plan · '+x.title,[
+ ['provider','Payment provider',venice?'PayPal Pay in 4':''],
+ ['total','Confirmed total booking cost ($)',venice?389.84:adCost(x)??'','number'],
+ ...(!adIsTravel(x)?[['guests','Guests covered by booking',venice?2:adGuests(x),'number']]:[]),
+ ...(adPayer(x)==='shared'?[['myShare','My portion of the total ($)',x.myShare??'','number']]:[]),
+ ['count','Number of remaining installments',preset?3:venice&&!paid?4:4,'number']
+ ]);if(!q)return;
+ try{
+  const total=adPayAmount(q.total),mine=adPayer(x)==='shared'?adPayAmount(q.myShare):total,count=Number(q.count),remaining=adRound((mine||0)-paid-credit);
+  if(!String(q.provider||'').trim()||!total||!mine||mine>total||remaining<=0||!Number.isInteger(count)||count<1||count>24||remaining*100<count-.001)throw Error('Enter a valid confirmed total, provider and 1–24 remaining payments that fit your unpaid portion.');
+  const cents=Math.round(remaining*100),each=Math.floor(cents/count),start=adPayToday(),usePreset=venice&&total===389.84&&mine===389.84&&credit===0&&(preset&&count===3||!paid&&count===4);
+  const presetDates=['2026-12-24','2027-01-09','2027-01-25','2027-02-10'].slice(preset?1:0);
+  const fields=[];for(let i=0;i<count;i++){fields.push(['date'+i,'Payment '+(i+1)+' due date',usePreset?presetDates[i]:fmAddDays(start,i*14),'date'],['amount'+i,'Payment '+(i+1)+' amount ($)',(each+(i<cents%count?1:0))/100,'number']);}
+  const v=await lifeForm('Schedule '+adMoney(remaining)+' from checking',fields);if(!v)return;
+  const rows=Array.from({length:count},(_,i)=>({due:adISO(v['date'+i]),amount:adPayAmount(v['amount'+i])})).sort((a,b)=>String(a.due).localeCompare(String(b.due)));
+  if(rows.some(r=>!r.due||!r.amount)||adRound(rows.reduce((n,r)=>n+(r.amount||0),0))!==remaining)throw Error('Enter valid dates and amounts totaling '+adMoney(remaining)+'.');
+  if(!adPaySame(sig))throw Error('Financial records changed while editing. Reopen the schedule.');
+  for(const r of rows){
+   const matches=aiCandidates(f,d,r.due,r.amount),usable=matches.filter(m=>aiCanAdopt(f,m)&&!rows.some(z=>z.existingKey===m.statusKey));
+   if(!matches.length)continue;
+   const opts=[...usable.map(m=>[m.statusKey,'Link existing pending: '+m.title]),['new','Create separate installment (different payment)']];
+   const pick=await mlmrPick('Matching checking record · '+adDate(r.due)+' · '+adMoney(r.amount),usable[0]?.statusKey||'new',opts);if(!pick)return;
+   if(pick==='new'){if(!await mlmrConfirm('Checking already has a transaction for this date and amount. Confirm this installment is a different transaction, not one already paid or entered.'))return;}
+   else r.existingKey=pick;
+  }
+  const plan=f.plans.find(p=>p.id===initialPlan);
+  if(!await mlmrConfirm(q.provider+' · '+adMoney(total)+' confirmed booking\n'+adMoney(paid)+' already recorded'+(credit?' · '+adMoney(credit)+' actual credit':'')+'\n'+rows.length+' pending checking withdrawals totaling '+adMoney(remaining)+'\n'+(plan?'Linked to '+plan.name+'; reduces additional projected funding, not actual paid totals.':'No linked spending plan.')+'\n\nExisting paid transactions and checking balance will not change. Save schedule?'))return;
+  const live=aiGet(id,eid);if(!live.x||JSON.stringify(live.x)!==initial||(live.t.adventurePlanId||'')!==initialPlan||!adPaySame(sig))throw Error('Adventure or finances changed. Reopen and try again.');
+  const fresh=financeRead(),debts=debtRead(),next=aiBuild(live.t,live.x,fresh,debts,{...q,rows});
+  if(adPayCommit(live.t,next,fresh,debts)){coordinatedCache=null;render();mlmrToast('Installments scheduled. Existing payments preserved.')}
+ }catch(e){mlmrToast(e.message)}
+}
+function aiClearApply(t,x,f,d,key,date,balanceMode){
+ const r=aiRows(x).find(r=>r.key===key),e=aiFindEntry(f,key),s=aiSchedule(x);
+ if(!r||!e||aiState(f,d,x,r)!=='Pending'||(t.adventurePlanId||'')!==s.planId)throw Error('Installment or spending-plan link needs review.');
+ if(!adISO(date)||date>adPayToday())throw Error('Choose a completed payment date no later than today.');
+ if(s.planId&&!adPayValidPlan(f.plans.find(p=>p.id===s.planId)))throw Error('The linked spending plan is not available.');
+ if(!['included','adjust'].includes(balanceMode))throw Error('Confirm how to handle your recorded balance.');
+ if(balanceMode==='adjust'&&(f.balance?.amount==null||!Number.isFinite(Number(f.balance.amount))))throw Error('Set your recorded checking balance first, or choose already reflected.');
+ f.statuses[key]=true;f.occurrences[key]={...(f.occurrences[key]||{}),amount:r.amount,...(date!==e.date?{postingDate:date}:{})};
+ if(date===e.date)delete f.occurrences[key].postingDate;
+ const result=adPayApply(t,x,f,d,{id:'ad-pay-'+r.id,source:'checking',amount:r.amount,date,mode:'existing',existingKey:key,full:false,planId:s.planId,reserve:false});
+ if(balanceMode==='adjust'){f.balance.amount=adPayRound(Number(f.balance.amount)-r.amount);result.payment.balanceAdjusted=true;}
+ return result.next;
+}
+async function aiClear(key){
+ const f=financeRead(),d=debtRead(),a=aiRecord(f,key);if(!a){render();return mlmrToast('Installment link needs review in Adventures.');}
+ const {t,x,s,r}=a,initial=JSON.stringify(x),sig=adPaySnapshot();
+ if(aiState(f,d,x,r)!=='Pending')return mlmrToast('This installment is already paid or needs review.');
+ const q=await lifeForm('Confirm installment cleared · '+adMoney(r.amount),[
+  ['date','Actual payment date',r.due>adPayToday()?adPayToday():r.due,'date'],
+  ['balance','Recorded checking balance','included','select',[['included','Already reflected — leave balance unchanged'],['adjust','Not reflected — deduct this payment']]],
+ ]);if(!q){render();return}
+ try{
+  if(!adISO(q.date)||q.date>adPayToday())throw Error('Only mark an installment cleared after payment.');
+  if(!await mlmrConfirm(adMoney(r.amount)+' · '+s.provider+'\nMark this payment cleared on '+adDate(q.date)+'? '+(q.balance==='adjust'?'Deduct it from the recorded checking balance once.':'Leave the recorded balance unchanged.')+' The experience and linked spending plan will update. No money is sent.')){render();return}
+  const live=aiGet(t.id,x.id);if(!live.x||JSON.stringify(live.x)!==initial||!adPaySame(sig))throw Error('Data changed. Reopen the installment.');
+  const fresh=financeRead(),debts=debtRead(),next=aiClearApply(live.t,live.x,fresh,debts,key,q.date,q.balance);
+  if(adPayCommit(live.t,next,fresh,debts)){coordinatedCache=null;render();mlmrToast('Installment cleared and linked.')}
+ }catch(e){mlmrToast(e.message);render()}
+}
+async function aiReschedule(id,eid,rid){
+ const {t,x}=aiGet(id,eid),r=aiRows(x).find(r=>r.id===rid),f=financeRead(),d=debtRead(),sig=adPaySnapshot(),initial=JSON.stringify(x);
+ if(!r||aiState(f,d,x,r)!=='Pending')return mlmrToast('Only an unpaid installment can be rescheduled.');
+ const q=await lifeForm('Reschedule '+adMoney(r.amount),[['due','New scheduled date',r.due,'date']]);if(!q)return;
+ const date=adISO(q.due);if(!date)return mlmrToast('Choose a valid date.');
+ if(date===r.due)return;
+ if(aiCandidates(f,d,date,r.amount).some(m=>m.statusKey!==r.key)&&!await mlmrConfirm('Another matching checking transaction exists on that date. Confirm this is a separate payment?'))return;
+ const live=aiGet(id,eid);if(!live.x||JSON.stringify(live.x)!==initial||!adPaySame(sig))return mlmrToast('Data changed. Reopen the schedule.');
+ const fresh=financeRead(),e=aiFindEntry(fresh,r.key);if(!e)return mlmrToast('Installment needs review.');
+ if(!r.created)return mlmrToast('This installment uses a pre-existing transaction. Cancel the remaining schedule to change that transaction, then set up the schedule again.');
+ const old=r.key;e.date=date;const key=aiEntryKey(e);delete fresh.occurrences[old];delete fresh.statuses[old];
+ const next={...live.x,installmentSchedule:{...aiSchedule(live.x),rows:aiRows(live.x).map(v=>v.id===rid?{...v,due:date,key}:v)}};
+ if(adPayCommit(live.t,next,fresh,debtRead())){coordinatedCache=null;render();mlmrToast('Scheduled date updated in checking and the plan.')}
+}
+async function aiCancel(id,eid){
+ const {t,x}=aiGet(id,eid),s=aiSchedule(x);if(!s)return;
+ const f=financeRead(),d=debtRead(),sig=adPaySnapshot(),initial=JSON.stringify(x);
+ if(s.rows.some(r=>aiState(f,d,x,r)==='Review'))return mlmrToast('A payment link needs review before removing this schedule.');
+ const pending=s.rows.filter(r=>aiState(f,d,x,r)==='Pending');
+ if(!await mlmrConfirm((pending.length?'Remove '+pending.length+' pending installments from this schedule? Newly created pending checking entries will be removed; any previously existing pending entries remain. ':'Remove the completed schedule display? ' )+'All cleared payments, actual balances, and booking costs remain. This does not cancel your provider autopay.'))return;
+ const live=aiGet(id,eid);if(!live.x||JSON.stringify(live.x)!==initial||!adPaySame(sig))return mlmrToast('Data changed. Reopen the schedule.');
+ const fresh=financeRead();
+ for(const r of s.rows){const e=aiFindEntry(fresh,r.key);if(!e)continue;
+  if(pending.some(z=>z.id===r.id)&&r.created){fresh.entries=fresh.entries.filter(v=>v.id!==e.id);delete fresh.occurrences[r.key];delete fresh.statuses[r.key];}
+  else delete e.adInstallment;
+ }
+ const next={...live.x};delete next.installmentSchedule;
+ if(adPayCommit(live.t,next,fresh,debtRead())){coordinatedCache=null;render();mlmrToast('Schedule removed; completed payments preserved.')}
+}
+function aiPanel(t,x,f=financeRead(),d=debtRead()){
+ const s=aiSchedule(x),id=adArg(t.id),eid=adArg(x.id);
+ if(!s)return adMyPayer(x)&&adChosen(x)?'<div class="ai-start">'+adBtn('Set up installment payments','aiSetup('+id+','+eid+')')+'</div>':'';
+ const states=s.rows.map(r=>({r,state:aiState(f,d,x,r)})),paid=adSettledTotal(x),credit=adLinkedCredit(roAccount(d),t,x),pending=adRound(states.filter(v=>v.state==='Pending').reduce((n,v)=>n+v.r.amount,0)),prior=adPaymentRows(x).filter(p=>!s.rows.some(r=>r.key===p.reference)),count=states.filter(v=>v.state==='Paid').length+prior.length,total=states.length+prior.length,problem=states.some(v=>v.state==='Review')||adPaymentRows(x).some(p=>!adPaySourceState(f,d,p).ok);
+ const row=(date,amount,label,actions='')=>'<div class="ai-row"><div><b>'+adE(adDate(date))+'</b><small>'+adE(label)+'</small></div><strong>'+adMoney(amount)+'</strong>'+actions+'</div>';
+ return '<section class="ai-panel"><div class="ai-header"><div><small>Installment plan · Checking</small><h4>'+adE(s.provider)+'</h4></div><b>'+count+'/'+total+' paid</b></div>'+
+ '<div class="ai-amounts"><div><small>Confirmed booking</small><b>'+adMoney(s.total)+'</b></div><div><small>My paid amount</small><b>'+adMoney(paid)+'</b></div><div><small>Pending withdrawals</small><b>'+adMoney(pending)+'</b></div></div>'+
+ '<progress aria-label="Personal installment progress" max="'+Math.max(1,s.personal)+'" value="'+Math.min(s.personal,paid+credit)+'"></progress>'+
+ (problem?'<p class="ad-pay-warning">A financial link needs review. Do not record a duplicate payment.</p>':'')+
+ prior.map(p=>row(p.date,p.amount,adPaySourceState(f,d,p).ok?'✓ Paid · existing payment':'Needs review')).join('')+
+ states.sort((a,b)=>a.r.due.localeCompare(b.r.due)).map(({r,state})=>{const p=adPaymentRows(x).find(p=>p.reference===r.key);return row(r.due,r.amount,state==='Paid'?'✓ Paid'+(p?.date!==r.due?' · cleared '+adDate(p.date):''):state==='Pending'?(r.due<adPayToday()?'Overdue · checking':'Scheduled · checking'):'Needs review',state==='Pending'?'<div class="ai-row-actions">'+adBtn('Mark cleared','aiClear('+adArg(r.key)+')',false)+adBtn('Edit date','aiReschedule('+id+','+eid+','+adArg(r.id)+')')+'</div>':'')}).join('')+
+ '<small>'+adE(s.planId?'Linked plan: '+adPayPlanName(f,s.planId):'No linked spending plan')+' · Pending amounts are not yet paid.</small><div class="ad-actions">'+adBtn(pending?'Remove schedule':'Remove schedule display','aiCancel('+id+','+eid+')')+'</div></section>';
+}
+function aiPlanHTML(p){
+ const f=financeRead(),rows=aiPending(f,p.id).sort((a,b)=>a.date.localeCompare(b.date));if(!rows.length)return '';
+ const amount=aiPendingAmount(f,p.id),actual=psActual(p).remaining;
+ return '<div class="ai-panel ai-plan"><h4>Scheduled adventure installments</h4><div class="ai-amounts"><div><small>Pending checking</small><b>'+adMoney(amount)+'</b></div><div><small>Additional funding beyond installments</small><b>'+adMoney(Math.max(0,adRound(actual-amount)))+'</b></div></div>'+
+ rows.map(e=>'<div class="ai-row"><div><b>'+adE(adDate(e.date))+'</b><small>'+adE(e.title)+'</small></div><strong>'+adMoney(e.amount)+'</strong><div class="ai-row-actions">'+adBtn('Open booking','adPlanOpenBooking('+adArg(e.adInstallment.tripId)+','+adArg(e.adInstallment.itemId)+')')+'</div></div>').join('')+
+ '<small>Scheduled withdrawals are included in cash-flow projections once and reduce projected additional plan funding. Cleared installments alone count as paid. Actual plan target and reserves are unchanged.</small></div>';
+}
+// Preserve existing transaction and payment handlers for unrelated purchases.
+const aiBasePanel=adPayPanel;adPayPanel=function(t,x,f=financeRead(),d=debtRead()){
+ let h=aiBasePanel(t,x,f,d);
+ if(aiSchedule(x)){
+  // The schedule controls settlement; prevent accidentally recording a second payment.
+  h=h.replace(/<button[^>]*onclick="adPayStart\([^"]*"[^>]*>[^<]*<\/button>/g,'').replace(/<button[^>]*onclick="adHistoricalEdit\([^"]*"[^>]*>[^<]*<\/button>/g,'');
+ }
+ return h+aiPanel(t,x,f,d);
+};
+const aiBaseSettlement=psSettlementHtml;psSettlementHtml=function(p){return aiPlanHTML(p)+aiBaseSettlement(p)};
+const aiBaseTiming=psTiming;psTiming=function(p,m){
+ const old=aiBaseTiming(p,m),f=financeRead(),rows=aiPending(f,p.id).filter(e=>aiDue(f,e,adPayToday()).slice(0,7)===m);
+ return rows.map(e=>' · '+e.date+' '+fmMoney(e.amount)+' scheduled installment').join('')+old;
+};
+const aiBaseToggle=fmToggle;fmToggle=async function(key,checked){
+ const e=aiFindEntry(financeRead(),key);if(!e)return aiBaseToggle(key,checked);
+ if(checked&&!financeRead().statuses[key])return aiClear(key);
+ render();if(!checked)mlmrToast('Manage this linked installment from its adventure. Do not reopen a cleared payment here.');
+};
+const aiBaseOccurrence=fmEditOccurrence;fmEditOccurrence=function(key){if(aiFindEntry(financeRead(),key))return mlmrToast('Edit scheduled dates from the installment panel in Adventures.');return aiBaseOccurrence(key)};
+const aiBasePosting=fmAdjustPostingDate;fmAdjustPostingDate=function(key,...args){if(aiFindEntry(financeRead(),key))return mlmrToast('Use the installment panel to record its actual clearing date.');return aiBasePosting(key,...args)};
+const aiBaseFinanceOpen=openFinance;openFinance=function(type,id,...args){if(id&&financeRead().entries.some(e=>e.id===id&&e.adInstallment))return mlmrToast('Manage this installment from its adventure.');return aiBaseFinanceOpen(type,id,...args)};
+const aiBaseFinanceDelete=deleteFinanceEntry;deleteFinanceEntry=function(id=financeEditing){if(financeRead().entries.some(e=>e.id===id&&e.adInstallment))return mlmrToast('Remove the installment schedule from Adventures instead.');return aiBaseFinanceDelete(id)};
+const aiBaseExpSave=adExpSave;adExpSave=async function(t,row){
+ const old=adItems(t).find(x=>x.id===row.id),s=aiSchedule(old);
+ if(s&&(adCost(row)!==adCost(old)||adMyCost(row)!==adMyCost(old)||adPayer(row)!==adPayer(old)||row.status!==old.status||adGuests(row)!==adGuests(old)||adSettledTotal(row)!==adSettledTotal(old)))return mlmrToast('Remove the installment schedule before changing booking cost, payer, guest count, or payment status.'),false;
+ return aiBaseExpSave(t,row);
+};
+const aiBaseExpRemove=adExpRemove;adExpRemove=function(id,eid){if(aiSchedule(aiGet(id,eid).x))return mlmrToast('Remove the installment schedule before deleting this booking.');return aiBaseExpRemove(id,eid)};
+const aiBaseTripDelete=travelDelete;travelDelete=function(){if(adItems(adFind(travelEditing)).some(aiSchedule))return mlmrToast('Remove installment schedules before deleting this adventure.');return aiBaseTripDelete()};
+const aiBaseLink=adLinkPlan;adLinkPlan=function(id){if(adItems(adFind(id)).some(aiSchedule))return mlmrToast('Remove installment schedules before changing the linked spending plan.');return aiBaseLink(id)};
+const aiBasePlanDelete=psDelete;psDelete=function(id){if(travelTrips().some(t=>adItems(t).some(x=>aiSchedule(x)?.planId===id)))return mlmrToast('Remove linked installment schedules before deleting this plan.');return aiBasePlanDelete(id)};
+const aiBasePlanStatus=psStatus;psStatus=function(id){if(aiPending(financeRead(),id).length)return mlmrToast('Remove or complete pending installment schedules before changing this plan status.');return aiBasePlanStatus(id)};
+const aiBasePlanUnlink=psUnlink;psUnlink=function(id,i){const l=financeRead().plans.find(p=>p.id===id)?.links?.[i];if(l&&travelTrips().some(t=>adItems(t).some(x=>aiSchedule(x)&&adPaymentRows(x).some(p=>p.reference===l.key))))return mlmrToast('Remove the installment schedule before unlinking its cleared payment.');return aiBasePlanUnlink(id,i)};
+const aiBasePayStart=adPayStart;adPayStart=function(id,eid){if(aiSchedule(aiGet(id,eid).x))return mlmrToast('Clear the scheduled installments instead of recording a second payment.');return aiBasePayStart(id,eid)};
+const aiBasePayDetach=adPayDetach;adPayDetach=function(id,eid,pid){if(aiSchedule(aiGet(id,eid).x))return mlmrToast('Remove the installment schedule before unlinking a completed payment.');return aiBasePayDetach(id,eid,pid)};
+const aiBaseCandidates=adPayCheckingCandidates;adPayCheckingCandidates=function(...args){return aiBaseCandidates(...args).filter(r=>!r.adInstallment)};
+const aiBaseHistEdit=adHistoricalEdit;adHistoricalEdit=function(id,eid){if(aiSchedule(aiGet(id,eid).x))return mlmrToast('Remove the schedule before editing historical payments.');return aiBaseHistEdit(id,eid)};
+const aiBaseCreditSpend=roCreditSpend;roCreditSpend=function(tripId='',experienceId=''){if(experienceId&&aiSchedule(aiGet(tripId,experienceId).x))return mlmrToast('Remove the schedule before applying another payment or credit.');return aiBaseCreditSpend(tripId,experienceId)};
+
 </script>
 <script>render();</script></body></html>
