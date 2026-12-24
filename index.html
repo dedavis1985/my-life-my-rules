@@ -817,16 +817,20 @@ function royalTripPersist(rollback){
  try{localStorage.setItem(KEY,JSON.stringify(state));return true}
  catch(e){rollback();royalTripNotify('Unable to save the checklist. Your earlier data is unchanged. Export a backup and check storage space.');return false}
 }
+function royalTripGroupTitle(kind,items){
+ const label=royalTripKinds[kind],icon=kind==='packing'?'🧳':kind==='preparation'?'📋':'📝';
+ return icon+' '+label+' · '+items.filter(x=>x.done).length+'/'+items.length;
+}
 function royalTripChecklistHtml(t){
  const items=Array.isArray(t.packing)?t.packing.filter(x=>x&&typeof x.text==='string'):[],done=items.filter(x=>x.done).length;
  const sections=Object.entries(royalTripKinds).map(([kind,label])=>{
   let list=items.filter(x=>royalTripKind(x)===kind);if(!list.length)return '';
   const groups=new Map();
   for(let x of list){const cat=royalTripCategory(x);if(!groups.has(cat))groups.set(cat,[]);groups.get(cat).push(x)}
-  return `<section class="rtc-group"><h4>${kind==='packing'?'🧳':kind==='preparation'?'📋':'📝'} ${label} · ${list.filter(x=>x.done).length}/${list.length}</h4>${[...groups].map(([cat,rows])=>`<div class="rtc-category">${cat===label?'':`<h5>${escapeHtml(cat)}</h5>`}${rows.map(x=>`<div class="item rtc-item"><label><input type="checkbox" ${x.done?'checked':''} onchange="travelTogglePacking(${escapeHtml(JSON.stringify(t.id))},${escapeHtml(JSON.stringify(x.id))})"><span class="${x.done?'rtc-done':''}">${escapeHtml(x.text)}</span></label><button type="button" class="iconbtn" aria-label="Edit checklist item" onclick="royalTripEditItem(${escapeHtml(JSON.stringify(t.id))},${escapeHtml(JSON.stringify(x.id))})">✎</button><button class="iconbtn" type="button" aria-label="Remove checklist item" onclick="travelRemovePacking(${escapeHtml(JSON.stringify(t.id))},${escapeHtml(JSON.stringify(x.id))})">✕</button></div>`).join('')}</div>`).join('')}</section>`;
+  return `<section class="rtc-group" data-rtc-kind="${kind}"><h4 data-rtc-count>${royalTripGroupTitle(kind,list)}</h4>${[...groups].map(([cat,rows])=>`<div class="rtc-category">${cat===label?'':`<h5>${escapeHtml(cat)}</h5>`}${rows.map(x=>`<div class="item rtc-item"><label><input type="checkbox" ${x.done?'checked':''} data-rtc-item="${escapeHtml(x.id)}" onchange="travelTogglePacking(${escapeHtml(JSON.stringify(t.id))},${escapeHtml(JSON.stringify(x.id))},this)"><span class="${x.done?'rtc-done':''}">${escapeHtml(x.text)}</span></label><button type="button" class="iconbtn" aria-label="Edit checklist item" onclick="royalTripEditItem(${escapeHtml(JSON.stringify(t.id))},${escapeHtml(JSON.stringify(x.id))})">✎</button><button class="iconbtn" type="button" aria-label="Remove checklist item" onclick="travelRemovePacking(${escapeHtml(JSON.stringify(t.id))},${escapeHtml(JSON.stringify(x.id))})">✕</button></div>`).join('')}</div>`).join('')}</section>`;
  }).join('');
  const id=escapeHtml(JSON.stringify(t.id));
- return `<div class="rtc-panel"><h3>Packing &amp; preparation (${done}/${items.length})</h3><div class="rtc-actions"><button class="btn secondary" type="button" onclick="royalTripEditItem(${id})">+ Item</button><button class="btn" type="button" onclick="royalTripOpen(${id},'paste')">📋 Import checklist</button><button class="btn secondary" type="button" onclick="royalTripOpen(${id},'copy')">Copy from another adventure</button><button class="btn secondary" type="button" onclick="royalTripOpen(${id},'template')">Checklist templates</button>${items.length?`<button class="btn secondary" type="button" onclick="royalTripOpen(${id},'save')">Save as template</button>`:''}</div>${items.length?`<progress aria-label="Checklist progress" value="${done}" max="${items.length}"></progress>`:'<p class="muted rtc-center">No checklist items yet.</p>'}${sections}</div>`;
+ return `<div class="rtc-panel" data-rtc-trip="${escapeHtml(t.id)}"><h3 data-rtc-total aria-live="polite">Packing &amp; preparation (${done}/${items.length})</h3><div class="rtc-actions"><button class="btn secondary" type="button" onclick="royalTripEditItem(${id})">+ Item</button><button class="btn" type="button" onclick="royalTripOpen(${id},'paste')">📋 Import checklist</button><button class="btn secondary" type="button" onclick="royalTripOpen(${id},'copy')">Copy from another adventure</button><button class="btn secondary" type="button" onclick="royalTripOpen(${id},'template')">Checklist templates</button>${items.length?`<button class="btn secondary" type="button" onclick="royalTripOpen(${id},'save')">Save as template</button>`:''}</div>${items.length?`<progress aria-label="Checklist progress" value="${done}" max="${items.length}"></progress>`:'<p class="muted rtc-center">No checklist items yet.</p>'}${sections}</div>`;
 }
 function royalTripDialog(title){
  let d=document.getElementById('royalTripChecklistDialog');
@@ -940,7 +944,12 @@ function royalTripOpen(id,mode='paste'){
 function travelStatus(t){return t.status||'Dreaming'}
 function travelDateLabel(d){if(!d)return '';let parts=d.split('-');if(parts.length!==3)return d;let date=new Date(Number(parts[0]),Number(parts[1])-1,Number(parts[2]));return Number.isNaN(date.getTime())?d:date.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}
 function travelDateRange(t){let a=travelDateLabel(t.start),b=travelDateLabel(t.end);return a&&b?(a===b?a:a+' – '+b):(a||b||'Dates not set yet')}
-function travelGo(id){travelActive=id;render();window.scrollTo(0,0)}
+function travelGo(id){
+ // Always enter the travel route, even when returning from a cross-module shortcut.
+ view='travel';royalDestination='travel';royalSelectedEvent='';travelActive=id||'';
+ if(!travelActive)travelFilter='All';
+ render();window.scrollTo(0,0)
+}
 function travelSection(){
  let all=travelTrips(),selected=travelActive?all.find(t=>t.id===travelActive):null;
  if(travelActive&&!selected)travelActive='';
@@ -1034,7 +1043,39 @@ function travelOpen(id=null){let t=id?travelTrips().find(x=>x.id===id):null;trav
 function travelSave(e){e.preventDefault();let f=e.currentTarget,start=f.elements.start.value,end=f.elements.end.value;if(start&&end&&end<start){mlmrToast('End date must be on or after the start date.');return}let t=travelEditing?travelTrips().find(x=>x.id===travelEditing):null;if(!t){t={id:'trip-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),packing:[]};travelTrips().push(t)}Object.assign(t,{destination:f.elements.destination.value.trim(),status:f.elements.status.value,start,end,budget:f.elements.budget.value,bookings:f.elements.bookings.value.trim(),itinerary:f.elements.itinerary.value.trim(),notes:f.elements.notes.value.trim()});if(!t.destination)return;if(!t.journal)t.journal={source:'',days:[],extras:'',highlights:[]};save();document.getElementById('travelDialog').close();render()}
 async function travelDelete(){if(!travelEditing||!await mlmrConfirm('Delete this adventure and its packing list?'))return;state.travelVault=travelTrips().filter(x=>x.id!==travelEditing);save();document.getElementById('travelDialog').close();render()}
 async function travelAddPacking(id){let t=travelTrips().find(x=>x.id===id),value=await mlmrTextPrompt('Packing item or preparation task:');if(!t||!value?.trim())return;t.packing=Array.isArray(t.packing)?t.packing:[];t.packing.push({id:'pack-'+Date.now()+'-'+Math.random().toString(36).slice(2,6),text:value.trim(),done:false});save();render()}
-function travelTogglePacking(id,pid){let t=travelTrips().find(x=>x.id===id),x=t?.packing?.find(x=>x.id===pid);if(!x)return;x.done=!x.done;save();render()}
+function royalTripRefreshChecklist(t,panel){
+ if(!panel||panel.dataset.rtcTrip!==String(t.id))return false;
+ const items=(Array.isArray(t.packing)?t.packing:[]).filter(x=>x&&typeof x.text==='string');
+ const byId=new Map(items.map(x=>[String(x.id),x]));
+ const done=items.filter(x=>x.done).length;
+ const total=panel.querySelector('[data-rtc-total]'),progress=panel.querySelector('progress');
+ if(total)total.textContent='Packing & preparation ('+done+'/'+items.length+')';
+ if(progress){progress.max=items.length;progress.value=done}
+ for(const group of panel.querySelectorAll('[data-rtc-kind]')){
+  const kind=group.dataset.rtcKind,heading=group.querySelector('[data-rtc-count]');
+  if(heading)heading.textContent=royalTripGroupTitle(kind,items.filter(x=>royalTripKind(x)===kind));
+ }
+ for(const input of panel.querySelectorAll('input[data-rtc-item]')){
+  const item=byId.get(input.dataset.rtcItem);if(!item)continue;
+  const checked=!!item.done;
+  input.defaultChecked=checked;input.checked=checked;
+  input.closest('label')?.querySelector('span')?.classList.toggle('rtc-done',checked);
+ }
+ return true;
+}
+function travelTogglePacking(id,pid,input=null){
+ const t=travelTrips().find(x=>x.id===id),x=t?.packing?.find(x=>x.id===pid);
+ if(!x){if(input)input.checked=input.defaultChecked;royalTripNotify('This checklist item is no longer saved. Reopen the adventure.');return false}
+ const prior=x.done,next=input?!!input.checked:!prior;
+ x.done=next;
+ // Use the same verified storage path as checklist import; roll back if saving fails.
+ const ok=royalTripPersist(()=>{x.done=prior});
+ if(input){
+  input.checked=!!x.done;
+  if(!royalTripRefreshChecklist(t,input.closest('.rtc-panel'))){input.defaultChecked=!!x.done;input.closest('label')?.querySelector('span')?.classList.toggle('rtc-done',!!x.done)}
+ }else if(ok){render()}
+ return ok;
+}
 function travelRemovePacking(id,pid){let t=travelTrips().find(x=>x.id===id);if(!t)return;t.packing=(t.packing||[]).filter(x=>x.id!==pid);save();render()}
 
 
@@ -6619,7 +6660,29 @@ function rfTogglePerk(id,key,checked){try{let d=rfCopy(),s=d.history.find(x=>x.i
 async function rfCancel(id){if(!await mlmrConfirm('Cancel this planned sailing? No points will be awarded; the record is kept in history.'))return;try{const d=rfCopy(),s=d.history.find(x=>x.id===id);if(!s||s.status!=='planned')return;s.status='cancelled';rfCommit(d);render()}catch(e){mlmrToast(e.message)}}
 function rfRestore(id){try{const d=rfCopy(),s=d.history.find(x=>x.id===id);if(!s||s.status!=='cancelled')return;if(d.history.some(x=>x.id!==s.id&&x.status!=='cancelled'&&x.ship.toLowerCase()===s.ship.toLowerCase()&&x.start===s.start&&x.end===s.end))throw Error('An active record already matches this sailing.');s.status='planned';rfCommit(d);render()}catch(e){mlmrToast(e.message)}}
 function rfOpenTrip(id){if(!travelTrips().some(t=>t.id===id)){mlmrToast('This adventure is no longer saved.');return}view='travel';royalDestination='travel';travelGo(id)}
-function rfOpenWallet(){view='finance';financePage='home';if(typeof f36open!=='undefined')f36open=false;gwOpen=true;render();requestAnimationFrame(()=>{const panel=document.getElementById('royal-fleet-panel'),fold=panel?.closest('details.qw-fleet-fold');if(fold){const wallet=fold.closest('.qw-wallet')?.querySelector(':scope > details');if(wallet)wallet.open=true;fold.open=true;fold.scrollIntoView({block:'start'})}else panel?.scrollIntoView({block:'start'})})}
+function royalOpenCruiseWallet(boutique=false){
+ financePage='home';if(typeof f36open!=='undefined')f36open=false;
+ gwOpen=true;
+ // Use the standard navigation path and the registered (plural) Finances route.
+ navigate('finances');
+ requestAnimationFrame(()=>{
+  const fold=document.querySelector(boutique?'details.qw-royal-one-fold':'details.qw-fleet-fold');
+  if(!fold){mlmrToast('The requested rewards section could not be opened. Open the Queen’s Wallet in Finances.');return}
+  const wallet=fold.closest('.qw-wallet')?.querySelector(':scope > details');
+  if(wallet){gwOpen=true;wallet.open=true}
+  fold.open=true;
+  let target=fold;
+  if(boutique){const section=fold.querySelector('details.ro-boutique');if(section){section.open=true;target=section}}
+  // Allow expanded details to lay out before scrolling, below the sticky navigation.
+  requestAnimationFrame(()=>{
+   if(!target.isConnected||view!=='finances')return;
+   const nav=document.getElementById('nav');
+   target.style.scrollMarginTop=((nav?.getBoundingClientRect().height||0)+16)+'px';
+   target.scrollIntoView({block:'start',behavior:'instant'});
+  });
+ });
+}
+function rfOpenWallet(){royalOpenCruiseWallet(false)}
 function rfTravelPanel(t){
  const d=royalFleetRead(),row=d.history.find(s=>s.status!=='cancelled'&&rfLinkFor(s)?.id===t.id);
  if(!row&&!/cruise|la dolce vita|amalfi|royal caribbean|explorer of the seas|allure of the seas/i.test([t.destination,t.bookings,t.notes].join(' ')))return '';
@@ -6841,7 +6904,7 @@ function roBoutique(a){
  let wishlist=a?`<div class="ro-section"><h4>Reward wishlist</h4><p class="ro-muted">Plan rewards, not new spending. Wishlist estimates are not redemptions or cash reserves.</p>${button('+ Add experience','roWishEdit()')}${b.wishlist.length?'':`<p>No wishes yet. Add an excursion or another eligible experience.</p>`}${ids.map(id=>{let items=b.wishlist.filter(w=>w.tripId===id),total=items.reduce((n,w)=>n+(Number(w.amount)||0),0),credit=roCredit(a,id),deadline=roDeadline(id),discount=roDiscount(a,id);return `<div class="ro-wish-trip"><b>${e(roTripName(id))}</b><p>${m(total)} estimated wishlist · ${Math.round(total*100).toLocaleString('en-US')} pts equivalent${items.some(w=>w.amount==null)?' · some prices unknown':''}${deadline?' · Redeem by '+e(deadline)+' or earlier if needed':''}</p>${items.map(w=>`<div class="ro-wish-item"><div><b>${e(w.title)}</b><small>${e(w.category)} · ${w.amount==null?'Price not set':m(w.amount)}${w.note?' · '+e(w.note):''}</small></div><div class="ro-actions">${button('Edit',`roWishEdit('${e(w.id)}')`)}${button('Remove',`roWishRemove('${e(w.id)}')`)}</div></div>`).join('')}${id?`<p>Actual redeemed onboard credit: <b>${m(credit.received)}</b> · Used: ${m(credit.used)} · ${roSailing(travelTrips().find(t=>t.id===id))?.end<iso(new Date())?'Historical unused (expired)':'Remaining'}: <b>${m(credit.remaining)}</b>${discount?' · Cruise discounts: '+m(discount):''}</p>${credit.remaining>0?button('Record credit used',`roCreditSpend('${e(id)}')`):''}${b.uses.filter(u=>u.tripId===id).map(u=>`<div class="ro-wish-item"><div>${e(u.date)} · ${e(u.title)} · ${m(u.amount)}</div>${button('Undo',`roCreditUndo('${e(u.id)}')`)}</div>`).join('')}`:''}</div>`}).join('')}<p class="ro-muted">Use the official Royal Caribbean app to redeem. The tracker only records what actually happened.</p></div>`:'<p class="ro-muted">Import your approved account to create cruise wishlists and track credited amounts.</p>';
  return `<details class="ro-boutique" data-wallet-fold="loyalty:royal-one:boutique"><summary>⚓ Royal Rewards Boutique</summary>${summary}<div class="ro-section"><h4>What is onboard credit?</h4><p>A cruise-specific USD credit for eligible purchases before sailing or aboard. It is not cash and cannot be used to pay your card bill.</p><div class="ro-catalog">${list}</div></div><div class="ro-section"><h4>Before you redeem</h4><ul><li>The cardholder must be the primary guest on the eligible reservation. Ask the cruise line to confirm this if someone else pays for the room.</li><li>Redeem at least four days before sailing; cruise fare discounts need an outstanding eligible fare balance.</li><li>Credits cannot cover gratuities, taxes or fees; unused onboard credit expires on the final night. No cash withdrawal.</li><li>Availability and prices depend on the sailing and merchant. Confirm in the official planner.</li></ul>${a?button('Record actual redemption','roRedeem()'):''}</div>${wishlist}<p><a href="https://www.royalcaribbean.com/faq/questions/check-redeem-royal-one-rewards-points" target="_blank" rel="noopener">How to redeem</a> · <a href="https://www.royalcaribbean.com/content/dam/royal/content/visa-signature/royal-caribbean-royal-one-rewards-terms-final.pdf" target="_blank" rel="noopener">Official rewards terms</a></p></details>`;
 }
-function roOpenWallet(){view='finance';financePage='home';if(typeof f36open!=='undefined')f36open=false;gwOpen=true;render();requestAnimationFrame(()=>{const fold=document.querySelector('details.qw-royal-one-fold');if(!fold)return;const wallet=fold.closest('.qw-wallet')?.querySelector(':scope > details');if(wallet)wallet.open=true;fold.open=true;let b=fold.querySelector('details.ro-boutique');if(b)b.open=true;fold.scrollIntoView({block:'start'})})}
+function roOpenWallet(){royalOpenCruiseWallet(true)}
 const roTravelBase=rfTravelPanel;
 rfTravelPanel=function(t){let html=roTravelBase(t),a=roAccount();if(!roEligibleTrip(t)&&!a?.royalOne?.boutique?.wishlist?.some(w=>w.tripId===t.id))return html;const deadline=roDeadline(t.id),e=escapeHtml,m=fmMoney,b=a?roBoutiqueData(a):{wishlist:[]},list=b.wishlist.filter(w=>w.tripId===t.id),goal=list.reduce((n,w)=>n+(Number(w.amount)||0),0),credit=a?roCredit(a,t.id):{received:0,used:0,remaining:0};return html+`<aside class="rf-trip ro-trip-rewards"><h3>💳 Royal ONE Rewards</h3><p>${list.length} planned reward${list.length===1?'':'s'} · ${m(goal)} estimated · ${Math.round(goal*100).toLocaleString('en-US')} pts equivalent${list.some(w=>w.amount==null)?' + unpriced wishes':''}</p>${a?`<p>Confirmed account points: ${a.royalOne.points==null?'Not verified':Number(a.royalOne.points).toLocaleString('en-US')} · Onboard credit remaining for this cruise: <b>${m(credit.remaining)}</b></p>${list.slice(0,4).map(w=>`<p class="rf-caption">${e(w.title)} · ${w.amount==null?'Price not set':m(w.amount)}</p>`).join('')}`:'<p>Import your Royal ONE account to track your rewards here.</p>'}<p class="rf-caption">${deadline?'Redeem by '+e(deadline)+' (at least 4 days before sailing).':'Confirm sailing date to determine the redemption deadline.'} Confirm you are primary guest.</p>${rfActions(rfButton('Open Rewards Boutique','roOpenWallet()',true)+(a?rfButton('Add reward wish','roWishEdit('+rfAttr('')+','+rfAttr(t.id)+')'):''))}</aside>`};
 
