@@ -1041,7 +1041,7 @@ async function travelAddDayPhoto(event,id,i){let file=event.target.files?.[0],t=
 async function travelRemoveDayPhoto(id,i,k){let t=travelTrips().find(x=>x.id===id);if(!t?.journal?.days?.[i]||!await mlmrConfirm('Remove this photo?'))return;t.journal.days[i].photos.splice(k,1);save();render()}
 function travelOpen(id=null){let t=id?travelTrips().find(x=>x.id===id):null;travelEditing=t?.id||null;let f=document.getElementById('travelForm');f.reset();f.elements.destination.value=t?.destination||'';f.elements.status.value=t?.status||'Dreaming';f.elements.start.value=t?.start||'';f.elements.end.value=t?.end||'';f.elements.budget.value=t?.budget||'';f.elements.bookings.value=t?.bookings||'';f.elements.itinerary.value=t?.itinerary||'';f.elements.notes.value=t?.notes||'';document.getElementById('travelDeleteButton').hidden=!t;document.getElementById('travelDialogTitle').textContent=t?'Edit adventure':'New adventure';document.getElementById('travelDialog').showModal()}
 function travelSave(e){e.preventDefault();let f=e.currentTarget,start=f.elements.start.value,end=f.elements.end.value;if(start&&end&&end<start){mlmrToast('End date must be on or after the start date.');return}let t=travelEditing?travelTrips().find(x=>x.id===travelEditing):null;if(!t){t={id:'trip-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),packing:[]};travelTrips().push(t)}Object.assign(t,{destination:f.elements.destination.value.trim(),status:f.elements.status.value,start,end,budget:f.elements.budget.value,bookings:f.elements.bookings.value.trim(),itinerary:f.elements.itinerary.value.trim(),notes:f.elements.notes.value.trim()});if(!t.destination)return;if(!t.journal)t.journal={source:'',days:[],extras:'',highlights:[]};save();document.getElementById('travelDialog').close();render()}
-async function travelDelete(){if(!travelEditing||!await mlmrConfirm('Delete this adventure and its packing list?'))return;state.travelVault=travelTrips().filter(x=>x.id!==travelEditing);save();document.getElementById('travelDialog').close();render()}
+async function travelDelete(){if(travelEditing&&typeof adPaymentRows==='function'&&adItems(adFind(travelEditing)).some(x=>adPaymentRows(x).length))return mlmrToast('Unlink recorded adventure payments before deleting the trip. Checking and card records will remain.');if(!travelEditing||!await mlmrConfirm('Delete this adventure and its packing list?'))return;state.travelVault=travelTrips().filter(x=>x.id!==travelEditing);save();document.getElementById('travelDialog').close();render()}
 async function travelAddPacking(id){let t=travelTrips().find(x=>x.id===id),value=await mlmrTextPrompt('Packing item or preparation task:');if(!t||!value?.trim())return;t.packing=Array.isArray(t.packing)?t.packing:[];t.packing.push({id:'pack-'+Date.now()+'-'+Math.random().toString(36).slice(2,6),text:value.trim(),done:false});save();render()}
 function royalTripRefreshChecklist(t,panel){
  if(!panel||panel.dataset.rtcTrip!==String(t.id))return false;
@@ -7050,9 +7050,35 @@ gwHtml=function(){
 .ad-hub .ad-budget-line small{margin-top:3px;line-height:1.3}
 @media(max-width:340px){.ad-exp-heading{grid-template-columns:minmax(0,1fr)}.ad-exp-heading>strong{text-align:left}.ad-day-exp-row{grid-template-columns:minmax(0,1fr)}.ad-day-exp-row .ad-status{justify-self:start}.ad-day-exp-row>.btn{grid-column:auto;justify-self:start}.ad-hub .ad-budget-line{grid-template-columns:minmax(0,1fr) minmax(0,38%)}}
 
+
+.ad-payment{background:#edf5f4;border:1px solid #c9dfdc;border-radius:12px;padding:9px;display:grid;gap:7px;min-width:0}
+.ad-pay-head{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px}
+.ad-pay-head>div{display:grid;gap:3px}
+.ad-pay-head small,.ad-payment>small{font-size:.77rem;color:#486975;line-height:1.4}
+.ad-pay-head b{font-size:.94rem;color:#214b56;overflow-wrap:anywhere}
+.ad-payment .btn{padding:7px 10px!important;font-size:.82rem;width:auto!important;max-width:100%;margin:0!important;white-space:normal!important}
+.ad-payment>.btn{justify-self:stretch;width:100%!important}
+.ad-pay-totals{display:grid;gap:5px;font-size:.8rem}
+.ad-pay-totals>span{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,42%);align-items:start;gap:6px;color:#476672;line-height:1.4}
+.ad-pay-totals b{text-align:right;color:#214b56;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.ad-pay-history{margin:0!important;padding:0!important}
+.ad-pay-history>summary{font-size:.79rem;font-weight:650;text-align:left;cursor:pointer;color:#345e68;padding:6px 0!important}
+.ad-pay-item{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,38%);gap:5px 8px;border-top:1px solid #c7dcdb;padding:8px 0;min-width:0}
+.ad-pay-item>div:first-child{display:grid;gap:4px}
+.ad-pay-item>div:first-child>b{font-size:.85rem}
+.ad-pay-item small{font-size:.74rem;line-height:1.35;color:#4a6772}
+.ad-pay-item>strong{font-size:.9rem;text-align:right;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.ad-pay-item .ad-actions{grid-column:1/-1;justify-content:flex-end;margin:0}
+.ad-payment .ad-pay-warning{color:#855a2f;font-weight:600}
+
+.ad-tabs button:last-child{grid-column:1/-1;min-height:48px;flex-direction:row;gap:6px}
+.ad-budget-hero .ad-budget-component{border-top:0;padding:2px 0 5px;padding-left:10px;opacity:.93;font-size:.8rem}
+.ad-budget-hero .ad-budget-component>b{font-weight:600;font-size:.84rem}
+@media(min-width:700px){.ad-tabs{grid-template-columns:repeat(4,minmax(0,1fr))}.ad-tabs button:last-child{grid-column:span 2;min-height:61px}}
+@media(min-width:1050px){.ad-tabs{grid-template-columns:repeat(7,minmax(0,1fr))}.ad-tabs button:last-child{grid-column:auto;min-height:61px;flex-direction:column}}
 </style>
 <script id="adventure-hub-module">/* The Adventure Vault — one trip record, six focused views. */
-const adTabs=[['overview','🌅','Overview'],['itinerary','🗓️','Itinerary'],['experiences','✨','Experiences'],['preparation','🧳','Preparation'],['budget','💰','Budget & rewards'],['memories','📖','Memories']];
+const adTabs=[['overview','🌅','Overview'],['itinerary','🗓️','Itinerary'],['travel','✈️','Travel & stays'],['experiences','✨','Experiences'],['preparation','🧳','Preparation'],['budget','💰','Budget & rewards'],['memories','📖','Memories']];
 const adStates=['Considering','Selected','Booked','Paid'];
 const adChosen=x=>['Selected','Booked','Paid'].includes(x.status);
 let adHubTab='overview',adExpFilter='All';
@@ -7074,10 +7100,63 @@ const adPrepItems=t=>(Array.isArray(t.packing)?t.packing:[]).filter(x=>x&&typeof
 const adPrepCount=t=>{let x=adPrepItems(t);return x.filter(x=>x.done).length+'/'+x.length};
 const adDate=d=>d?travelDateLabel(d):'Date flexible';
 const adNorm=x=>royalTripNorm(x);
-const adStats=t=>{
- const rows=adItems(t),chosen=rows.filter(adChosen),cost=chosen.reduce((n,x)=>n+(adCost(x)||0),0);
+const adStats=(t,kind='all')=>{
+ const rows=adKindRows(t,kind),chosen=rows.filter(adChosen),cost=chosen.reduce((n,x)=>n+(adCost(x)||0),0);
  return {rows,chosen,total:adRound(cost),unknown:chosen.filter(x=>adCost(x)==null).length,paid:adRound(chosen.filter(x=>x.status==='Paid').reduce((n,x)=>n+(adCost(x)||0),0)),paidUnknown:chosen.filter(x=>x.status==='Paid'&&adNum(x.actual)==null).length,booked:chosen.filter(x=>['Booked','Paid'].includes(x.status)).length};
 };
+/* Travel costs are a separate view of the same adventure expense records.
+   Stable IDs, payer, payment links and actual amounts survive reclassification. */
+const adTravelTypes=['Airfare','Cruise fare','Hotel / accommodation','Train','Airport transfer','Rental car','Other transportation','Travel insurance','Baggage fees','Other travel expense'];
+const adExperienceTypes=['Shore excursion','Tour','Dining','Activity','Attraction','Transport','Other'];
+const adIsTravel=x=>x?.adKind==='travel';
+const adTravelItems=t=>adItems(t).filter(adIsTravel);
+const adExperienceItems=t=>adItems(t).filter(x=>!adIsTravel(x));
+const adKindRows=(t,kind='all')=>kind==='travel'?adTravelItems(t):kind==='experience'?adExperienceItems(t):adItems(t);
+const adTravelRange=x=>x.date?(adDate(x.date)+(x.travelEnd&&x.travelEnd!==x.date?' – '+adDate(x.travelEnd):'')):x.travelEnd?'Ends '+adDate(x.travelEnd):'Date flexible';
+function adTravelCategoryHint(type){return ['Hotel / accommodation','Rental car'].includes(type)?'Check-out / return':type==='Cruise fare'?'Disembark':type==='Airfare'?'Arrival / return':'End date'}
+async function adTravelExpenseEdit(id,eid='',date=''){
+ const t=adFind(id);if(!t)return;const old=adItems(t).find(x=>x.id===eid);if(eid&&(!old||!adIsTravel(old)))return;
+ const before=old?JSON.stringify(old):'';
+ const f=[['title','Expense / reservation name',old?.title||''],['type','Travel category',old?.type||'Airfare','select',adTravelTypes.map(x=>[x,x])],
+ ['place','Route, hotel or destination (optional)',old?.place||''],['date','Travel / check-in date (optional)',old?.date||date||'','date'],['end','Arrival / check-out / end date (optional)',old?.travelEnd||'','date'],
+ ['status','Planning status',old?.status||'Selected','select',adStates.map(x=>[x,x==='Considering'?'Considering · excluded from budget':x==='Selected'?'Selected · include estimate':x])],
+ ['price','Estimated total cost for this reservation ($)',old?adEstimate(old)??'':'','number'],['actual','Actual booked or paid total ($, optional)',old?.actual??'','number'],
+ ...(!old?[['payer','Who is paying?','','select',adPayers]]:[]),
+ ['alternative','Alternative group (optional; choose only one)',old?.alternative||''],['note','Booking reference, flight numbers, confirmation details & notes',old?.note||'','textarea']];
+ const q=await lifeForm(old?'Edit travel expense':'Add travel expense',f);if(!q)return;
+ const money=k=>q[k]===''||q[k]==null?null:adNum(q[k]);
+ if(!q.title?.trim()||!adTravelTypes.includes(q.type)||!adStates.includes(q.status)||['price','actual'].some(k=>q[k]!==''&&q[k]!=null&&money(k)==null)||q.date&&!adISO(q.date)||q.end&&!adISO(q.end)||q.date&&q.end&&q.end<q.date)return mlmrToast('Check the name, dates and nonnegative costs. End date cannot precede the travel date.');
+ let payer=old?adPayer(old):q.payer||'',payerName=old?.payerName||'',myShare=old?.myShare??null;
+ if(!old&&(payer==='shared'||payer==='other')){
+  const more=await lifeForm(payer==='shared'?'Set your portion':'Name the payer',[['name',payer==='shared'?'Other payer(s) — optional':'Who is paying?',''],...(payer==='shared'?[['share','My portion of the total ($)','','number']]:[])]);
+  if(!more)return;payerName=more.name.trim();myShare=payer==='shared'?adNum(more.share):null;
+ }
+ const current=adFind(id);if(!current||old&&JSON.stringify(adItems(current).find(x=>x.id===eid))!==before)return mlmrToast('The expense changed while editing. Reopen and try again.');
+ const row={...old,id:old?.id||royalTripId(),adKind:'travel',title:q.title.trim(),type:q.type,place:q.place.trim(),date:q.date||'',travelEnd:q.end||'',status:q.status,price:money('price'),actual:money('actual'),guests:1,regular:null,payer,payerName,myShare,alternative:q.alternative.trim().toLowerCase(),note:q.note||'',reward:false};
+ if(await adExpSave(current,row))render();
+}
+async function adMoveExpense(id,eid){
+ const t=adFind(id),x=adItems(t).find(r=>r.id===eid);if(!x)return;
+ const wasTravel=adIsTravel(x),before=JSON.stringify(x),types=wasTravel?adExperienceTypes:adTravelTypes;
+ const q=await lifeForm(wasTravel?'Move to Experiences':'Move to Travel & accommodations',[['type','New category',wasTravel?'Activity':x.type==='Transport'?'Other transportation':'Other travel expense','select',types.map(v=>[v,v])]]);if(!q||!types.includes(q.type))return;
+ if(x.reward&&!wasTravel&&!await mlmrConfirm('Move this item to travel? It will no longer be a projected Royal ONE reward wish; actual credit and payment history stay unchanged.'))return;
+ let live=adFind(id);if(!live||JSON.stringify(adItems(live).find(r=>r.id===eid))!==before)return mlmrToast('The item changed. Reopen and try again.');
+ // Do not copy an expense or change its ledger links. Normalize per-guest estimates to the same total.
+ let row={...x,adKind:wasTravel?'experience':'travel',type:q.type,price:adEstimate(x),regular:adNum(x.regular)==null?null:adRound(adNum(x.regular)*adGuests(x)),guests:1,reward:wasTravel?!!x.reward:false};
+ if(await adExpSave(live,row)){adHubTab=wasTravel?'experiences':'travel';adExpFilter='All';render();adFocusHub();mlmrToast('Moved. No financial records were changed.')}
+}
+function adTravelExpenses(t){
+ const id=adArg(t.id),s=adStats(t,'travel'),ap=adPersonalStats(t,'travel'),rows=s.rows.filter(x=>adExpFilter==='All'||(adExpFilter==='Chosen'?adChosen(x):x.status===adExpFilter)),groups=new Map();
+ for(const x of [...rows].sort((a,b)=>(a.date||'9999').localeCompare(b.date||'9999'))){const k=x.type||'Other travel expense';if(!groups.has(k))groups.set(k,[]);groups.get(k).push(x)}
+ return '<div class="ad-section-head"><h3>Travel &amp; accommodations</h3>'+adBtn('+ Travel expense','adTravelExpenseEdit('+id+')',false)+'</div>'+
+ '<div class="ad-metrics"><div><small>Chosen total</small><b>'+adMoney(s.total)+'</b></div><div><small>My portion</small><b>'+adMoney(ap.mine)+'</b></div><div><small>Others cover</small><b>'+adMoney(ap.others)+'</b></div></div>'+
+ (ap.unassignedCount?'<p class="muted">'+ap.unassignedCount+' chosen item(s) have an unassigned payer · '+adMoney(ap.unassigned)+' estimated.</p>':'')+
+ (s.unknown?'<p class="muted">'+s.unknown+' chosen item(s) do not have a price yet.</p>':'')+
+ (s.rows.length?'<div class="ad-filter"><label>Show <select onchange="adExpSetFilter(this.value)">'+['All','Chosen','Considering','Booked','Paid'].map(v=>'<option '+(adExpFilter===v?'selected':'')+'>'+v+'</option>').join('')+'</select></label></div>':'')+
+ (rows.length?[...groups.entries()].sort(([a],[b])=>adTravelTypes.indexOf(a)-adTravelTypes.indexOf(b)).map(([k,g])=>'<section class="ad-exp-group"><h4>'+adE(k)+'</h4><div class="ad-exp-grid">'+g.map(x=>adExperienceCard(t,x)).join('')+'</div></section>').join(''):'<div class="ad-subcard"><p class="muted">'+(s.rows.length?'No travel expenses match this filter.':'Track flights, cruise fare, hotels, trains, transfers and other travel costs here. Add only costs you want to include in this adventure.')+'</p>'+(!s.rows.length?adBtn('Add first travel expense','adTravelExpenseEdit('+id+')',false):'')+'</div>')+
+ '<p class="ad-footnote">Select a cost to include it in the budget, then assign who pays. Record or link completed payments only for your share. Dates appear in the itinerary; the financial record is counted once.</p>';
+}
+
 function adPersist(t,patch){
  const old=Object.fromEntries(Object.keys(patch).map(k=>[k,{own:Object.hasOwn(t,k),value:t[k]}]));
  Object.assign(t,patch);
@@ -7122,7 +7201,11 @@ function adCalendar(t){
  // Extremely long ranges are not expanded beyond ten years; saved items are always included.
  for(let i=0;i<Math.min(total,3660);i++)ensure(adShift(start,i));
  adShownDays(t).forEach((day,index)=>{const date=adISO(day.date),r={day,index,legacy};if(date)ensure(date).records.push(r);else undated.push(r)});
- adItems(t).forEach(x=>{const date=adISO(x.date);if(date)ensure(date).experiences.push(x);else flexible.push(x)});
+ adItems(t).forEach(x=>{
+  const date=adISO(x.date),end=adIsTravel(x)?adISO(x.travelEnd):'';
+  if(date)ensure(date).experiences.push(x);else if(!end)flexible.push(x);
+  if(end&&end!==date)ensure(end).experiences.push({...x,title:adTravelCategoryHint(x.type)+' · '+x.title,adEndEvent:true});
+ });
  let sorted=[...days.values()].sort((a,b)=>a.date.localeCompare(b.date));
  if(!range)sorted.forEach((d,i)=>d.number=i+1);
  return {days:sorted,undated,flexible,range,total,legacy,truncated:total>3660};
@@ -7132,7 +7215,7 @@ function adCalendarTitle(d){
  if(titles.length)return titles[0];
  const chosen=d.experiences.filter(adChosen);
  if(chosen.length)return chosen[0].title;
- if(d.experiences.length)return 'Experiences under consideration';
+ if(d.experiences.length)return d.experiences.every(adIsTravel)?'Travel under consideration':'Plans under consideration';
  return 'Open day';
 }
 function adOrganize(t){
@@ -7183,14 +7266,266 @@ function adImportItaly(id){
 
 function adSafeImg(s){return typeof s==='string'&&/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(s)?s:''}
 
+/* Experience payers & financial links. A payment has one ledger source.
+   No bank action: these are local records of completed transactions. */
+const adPayers=[['','Not assigned'],['me','Me'],['mom','Mom'],['dad','Dad'],['parents','Mom & Dad'],['other','Someone else'],['shared','Shared payment']];
+const adPayer=x=>adPayers.some(([k])=>k===x.payer)?x.payer:'';
+const adMyPayer=x=>['me','shared'].includes(adPayer(x));
+const adPayerLabel=x=>adPayer(x)==='other'?(x.payerName||'Someone else'):adPayer(x)==='shared'?'Shared'+(x.payerName?' · '+x.payerName:''):adPayers.find(([k])=>k===adPayer(x))?.[1]||'Not assigned';
+const adPaymentRows=x=>Array.isArray(x.payments)?x.payments.filter(p=>p&&p.id&&adNum(p.amount)>0):[];
+const adPayTotal=x=>adRound(adPaymentRows(x).reduce((n,p)=>n+Number(p.amount),0));
+function adMyCost(x){return adPayer(x)==='me'?adCost(x):adPayer(x)==='shared'?adNum(x.myShare):adPayer(x)?0:null}
+function adPersonalStats(t,kind='all'){
+ const s=adStats(t,kind),rows=s.chosen, sum=fn=>adRound(rows.reduce((n,x)=>n+(fn(x)||0),0));
+ return {mine:sum(adMyCost),others:sum(x=>adPayer(x)&&adCost(x)!=null?Math.max(0,adCost(x)-(adMyCost(x)||0)):0),unassigned:sum(x=>!adPayer(x)?adCost(x):0),unassignedCount:rows.filter(x=>!adPayer(x)).length,unknown:rows.filter(x=>adMyPayer(x)&&adMyCost(x)==null).length,logged:sum(adPayTotal)};
+}
+function adPayCheckPayer(row){
+ const p=adPayer(row),total=adCost(row),mine=adMyCost(row),paid=adPayTotal(row);
+ if(p==='other'&&!row.payerName?.trim())throw Error('Enter who is paying.');
+ if(p==='shared'&&(mine==null||mine<0||(total!=null&&mine>total+.004)))throw Error('Enter your portion, no greater than the experience total.');
+ if(paid&&(!adMyPayer(row)||(mine!=null&&mine+.004<paid)||!adChosen(row)))throw Error('A personal payment is already linked. Keep its payer and sufficient personal cost, or unlink it first.');
+}
+async function adPayerEdit(id,eid){
+ const t=adFind(id),x=adItems(t).find(r=>r.id===eid);if(!x)return;
+ const p=await lifeForm('Who is paying? · '+x.title,[['payer','Payer',adPayer(x),'select',adPayers]]);if(!p)return;
+ let row={...x,payer:p.payer};
+ if(p.payer==='other'||p.payer==='shared'){
+  let q=await lifeForm(p.payer==='shared'?'Set your portion':'Name the payer',[
+   ['name',p.payer==='shared'?'Other payer(s) — optional':'Who is paying?',x.payerName||''],
+   ...(p.payer==='shared'?[['share','My portion of the total ($)',x.myShare??'','number']]:[])
+  ]);if(!q)return;row.payerName=q.name.trim();row.myShare=p.payer==='shared'?adNum(q.share):null;
+ }else{row.payerName='';row.myShare=null}
+ try{adPayCheckPayer(row);if(await adExpSave(t,row))render()}catch(e){mlmrToast(e.message)}
+}
+const adPaySnapshot=()=>[localStorage.getItem(FINANCE_KEY),localStorage.getItem(DEBT_KEY)];
+const adPaySame=s=>{const now=adPaySnapshot();return now[0]===s[0]&&now[1]===s[1]};
+const adPayRound=v=>Math.round(Number(v)*100)/100;
+const adPayAmount=v=>v!==''&&v!=null&&Number.isFinite(Number(v))&&Number(v)>0&&Math.abs(Number(v)-adPayRound(v))<.000001?adPayRound(v):null;
+const adPayToday=()=>iso(new Date());
+const adPayValidPlan=p=>p&&['active','paused'].includes(p.status);
+const adPayPlanName=(f,pid)=>f.plans.find(p=>p.id===pid)?.name||'Previously linked plan';
+function adPayCheckingRow(f,key){
+ let i=String(key).lastIndexOf('|'),e=f.entries.find(x=>x.id===key.slice(0,i)),date=key.slice(i+1),o=f.occurrences[key]||{};
+ if(!e||!adISO(date))return null;
+ return {entry:e,key,date:o.postingDate||date,amount:adPayRound(o.amount??fmScheduledAmount(e,date)),posted:!!f.statuses[key]&&!o.skipped&&(o.postingDate||date)<=adPayToday(),marker:o.adventurePaymentId||'',override:o};
+}
+function adPayCardRow(d,pid,accountId){
+ const a=d.accounts.find(x=>x.id===accountId&&x.type==='card'),c=a?.charges?.find(x=>x.adventurePaymentId===pid);
+ return c?{a,c}:null;
+}
+function adPayIsCheckingExpense(e,d){
+ return ['expense','spending','bill'].includes(e.type)&&!e.planDebtId&&!e.fgcuPaidSource&&!(d.accounts||[]).some(a=>connectedDebtMatch(a,e));
+}
+function adPayCheckingCandidates(f,d,date,amount,includeLinked=false){
+ return fmRows(date.slice(0,7)).filter(r=>r.posted&&!r.skipped&&r.occurrenceDate===date&&adPayRound(r.amount)===amount&&adPayIsCheckingExpense(r,d)&&(includeLinked||!f.occurrences[r.statusKey]?.adventurePaymentId&&!r.adventurePaymentId));
+}
+function adPayCardCandidates(a,date,amount,includeLinked=false){return (a?.charges||[]).map((c,i)=>({c,i})).filter(({c})=>c.date===date&&adPayRound(c.amount)===amount&&(includeLinked||!c.adventurePaymentId))}
+function adPayPlanForChecking(f,key,amount,wanted,adPid,fromReserve,date,label){
+ const linked=f.plans.flatMap(p=>(p.links||[]).filter(l=>l.key===key).map(l=>({p,l})));
+ if(linked.length){
+  if(linked.length!==1||adPayRound(linked[0].l.amount)!==amount)throw Error('This transaction already has partial or multiple plan allocations. Review them in Spending Plans first.');
+  if(wanted&&wanted!==linked[0].p.id)throw Error('This transaction is already assigned to another plan. Review it in Spending Plans first.');
+  if(fromReserve)throw Error('This transaction already has a plan allocation. Use that existing allocation.');
+  return linked[0].p.id;
+ }
+ if(!wanted)return '';
+ const p=f.plans.find(p=>p.id===wanted);if(!adPayValidPlan(p))throw Error('The linked spending plan is no longer active or paused.');
+ const funding=(p.funding||[]).filter(x=>x.key===key);
+ if(funding.length)throw Error('There is already a funding record for this transaction. Review the plan first.');
+ if(fromReserve){if(psCashReserve(p,date.slice(0,7))+.004<amount||psCashReserve(p,adPayToday().slice(0,7))+.004<amount)throw Error('There is not enough protected checking cash. Choose regular checking or complete the savings withdrawal first.');}
+ (p.links||=[]).push({key,amount,label,adventurePaymentId:adPid});
+ (p.funding||=[]).push({month:date.slice(0,7),date,amount,kind:'expense',key,fromReserve:!!fromReserve,adventurePaymentId:adPid});
+ if(fromReserve)p.funding.push({month:date.slice(0,7),date,amount,kind:'useReserve',key:'',adventurePaymentId:adPid});
+ return p.id;
+}
+function adPayPlanForCard(f,c,wanted,a=null){
+ if(c.planId){if(wanted&&c.planId!==wanted)throw Error('This charge is already assigned to another spending plan. Review its existing assignment first.');return c.planId}
+ if(wanted&&!adPayValidPlan(f.plans.find(p=>p.id===wanted)))throw Error('The linked spending plan is no longer active or paused.');
+ const tags=a?.royalOne?.purchaseTags,oldKeys=tags?roPurchaseRows(a,[]).filter(r=>r.source==='Card charge').map(r=>[r.index,r.key,tags[r.key]]):[];
+ c.planId=wanted||'';
+ if(tags&&oldKeys.length){const after=roPurchaseRows(a,[]).filter(r=>r.source==='Card charge');for(const [i,key] of oldKeys)delete tags[key];for(const [i,key,value] of oldKeys){const nextKey=after.find(r=>r.index===i)?.key;if(value!==undefined&&nextKey)tags[nextKey]=value}}
+ return c.planId;
+}
+// Mutate only freshly-read copies. Caller commits the adventure + two ledgers together.
+function adPayApply(t,x,f,d,q){
+ const amount=adPayAmount(q.amount),today=adPayToday(),date=adISO(q.date),pid=q.id||'ad-pay-'+royalTripId(),prior=adPayTotal(x),newTotal=adRound(prior+(amount||0));
+ if(!adMyPayer(x)||amount==null||!date||date>today)throw Error('Choose your payer, an actual amount in dollars and a completed payment date.');
+ if(adPaymentRows(x).some(p=>p.id===pid))throw Error('This payment is already recorded.');
+ if(!adChosen(x))throw Error('Select or book the item before recording its payment.');
+ if(adPaymentRows(x).some(p=>!adPaySourceState(f,d,p).ok))throw Error('Reconcile the existing financial link before recording another payment.');
+ const credit=adLinkedCredit(roAccount(d),t,x),gross=adMyCost(x),due=gross==null?null:Math.max(0,adRound(gross-credit));if(due!=null&&prior>=due-.004&&(prior>0||credit>0))throw Error('Your portion is already fully recorded. Review existing payments before adding another.');
+ if(adPayer(x)==='shared'&&(due==null||newTotal>due+.004||(q.full&&Math.abs(newTotal-due)>.004)))throw Error('The payment must fit your share. Edit your share if it has changed.');
+ if(!q.full&&due!=null&&newTotal>due+.004)throw Error('This exceeds the planned total. Update the actual cost or choose full settlement.');
+ if(!['new','existing'].includes(q.mode))throw Error('Choose whether this is a new or an existing ledger record.');
+ let planId=q.planId||'',reference='',sourceLabel='',source=q.source,accountId='',applied=false;
+ const label=x.title+' · '+t.destination;
+ if(source==='checking'){
+  let key;
+  if(q.mode==='existing'){
+   key=q.existingKey;const r=adPayCheckingRow(f,key);
+   if(!r||!r.posted||r.date!==date||r.amount!==amount||r.marker||r.entry.adventurePaymentId||!adPayIsCheckingExpense(r.entry,d))throw Error('This checking transaction is no longer eligible. Reopen and review.');
+  }else{
+   const id='adv-expense-'+pid;key=id+'|'+date;
+   if(f.entries.some(e=>e.id===id))throw Error('Duplicate payment record.');
+   f.entries.push({id,type:'expense',title:x.title,amount,date,frequency:'once',classification:'review',direction:'out',shopInclude:false,notes:'Adventure · '+t.destination,adventurePaymentId:pid});
+   f.statuses[key]=true;
+   if(q.balanceMode==='adjust'){
+    if(f.balance?.amount==null||!Number.isFinite(Number(f.balance.amount)))throw Error('Set your recorded checking balance first, or choose already reflected.');
+    f.balance.amount=adPayRound(Number(f.balance.amount)-amount);applied=true;
+   }else if(q.balanceMode!=='included')throw Error('Confirm how your recorded checking balance should be handled.');
+  }
+  f.occurrences[key]={...(f.occurrences[key]||{}),adventurePaymentId:pid};
+  planId=adPayPlanForChecking(f,key,amount,planId,pid,!!q.reserve,date,label);
+  reference=key;sourceLabel='Checking';
+ }else if(source.startsWith('card:')){
+  accountId=source.slice(5);const a=d.accounts.find(z=>z.id===accountId&&z.type==='card');
+  if(!a||(q.mode==='new'&&a.closed))throw Error('Choose an available credit card.');
+  let c;
+  const selectedPlan=f.plans.find(p=>p.id===planId);
+  if(q.mode==='new'&&selectedPlan&&psLegacyCardId(selectedPlan,d)===accountId&&Number(selectedPlan.charged||0)>(a.charges||[]).filter(c=>c.planId===planId).reduce((sum,c)=>sum+Number(c.amount||0),0)+.004)throw Error('This plan still has a manual card-charge total. Reconcile it with the recorded charges in Spending Plans before adding a new linked charge.');
+  if(q.mode==='existing'){
+   c=a.charges?.[Number(q.existingIndex)];
+   if(!c||c.adventurePaymentId||c.date!==date||adPayRound(c.amount)!==amount)throw Error('That card charge has changed or is already linked.');
+   // No new ID for legacy charges: preserves any existing Royal ONE reward classifications.
+   c.adventurePaymentId=pid;
+  }else{
+   if(!['included','adjust'].includes(q.balanceMode))throw Error('Confirm whether the charge is already reflected in the recorded card balance.');
+   c={id:pid,date,description:x.title,amount,planId:'',adventurePaymentId:pid,...(a.royalOne?.version===1?{royalOneCategory:roCategory(q.category)}:{})};
+   (a.charges||=[]).push(c);
+   if(q.balanceMode==='adjust'){if(a.balance==null||a.balance===''||!Number.isFinite(Number(a.balance)))throw Error('Reconcile the recorded card balance first.');a.balance=adPayRound(Number(a.balance)+amount);a.balanceUpdated=today;applied=true}
+  }
+  planId=adPayPlanForCard(f,c,planId,a);sourceLabel=a.name;reference=c.id||pid;
+ }else throw Error('Choose checking or a credit card.');
+ const payment={id:pid,amount,date,source,sourceLabel,accountId,reference,planId,mode:q.mode,balanceAdjusted:applied,fromReserve:!!q.reserve};
+ let next={...x,payments:[...adPaymentRows(x),payment]};
+ if(q.full||due!=null&&Math.abs(newTotal-due)<.005){
+  if(adPayer(x)==='me'){next.status='Paid';next.actual=adRound(newTotal+credit)}
+ }else if(next.status!=='Paid')next.status='Booked';
+ adPayCheckPayer(next);
+ return {next,payment};
+}
+function adPayCommit(t,next,f,d){
+ const old=t.experiences,keys=[KEY,FINANCE_KEY,DEBT_KEY],saved=keys.map(k=>localStorage.getItem(k));
+ const merge=(key,obj)=>{let raw={};try{raw=JSON.parse(localStorage.getItem(key)||'{}')||{}}catch{}return {...raw,...obj}};
+ const changeF=JSON.stringify(f)!==JSON.stringify(financeRead()),changeD=JSON.stringify(d)!==JSON.stringify(debtRead());
+ const ledgerF=merge(FINANCE_KEY,f),ledgerD=merge(DEBT_KEY,d);
+ t.experiences=adItems(t).map(x=>x.id===next.id?next:x);
+ try{
+  const values=[JSON.stringify(state),JSON.stringify(ledgerF),JSON.stringify(ledgerD)];
+  keys.forEach((k,i)=>{if(i===0||i===1&&changeF||i===2&&changeD)localStorage.setItem(k,values[i])});
+  return true;
+ }catch(e){
+  t.experiences=old;let restored=true;keys.forEach((k,i)=>{try{saved[i]===null?localStorage.removeItem(k):localStorage.setItem(k,saved[i])}catch{restored=false}});
+  mlmrToast(restored?'Payment could not save. Nothing was changed.':'Payment save failed and storage could not be fully restored. Export a backup and reconcile before retrying.');return false;
+ }
+}
+function adPaySourceState(f,d,p){
+ if(p.source==='checking'){
+  const r=adPayCheckingRow(f,p.reference);
+  const links=f.plans.flatMap(z=>(z.links||[]).filter(l=>l.key===p.reference).map(l=>({id:z.id,amount:l.amount})));
+  const planOK=p.planId?links.length===1&&links[0].id===p.planId&&adPayRound(links[0].amount)===adPayRound(p.amount):true;
+  return r&&r.posted&&r.marker===p.id&&r.amount===adPayRound(p.amount)&&r.date===p.date&&planOK?{ok:true,record:r}: {ok:false};
+ }
+ const r=adPayCardRow(d,p.id,p.accountId);
+ return r&&adPayRound(r.c.amount)===adPayRound(p.amount)&&r.c.date===p.date&&(!p.planId||(r.c.planId||'')===p.planId)?{ok:true,record:r}:{ok:false};
+}
+async function adPayStart(id,eid){
+ let t=adFind(id),x=adItems(t).find(z=>z.id===eid);if(!x)return;
+ if(!adMyPayer(x))return mlmrToast('Assign Me or Shared payment first.');
+ if(!adChosen(x))return mlmrToast('Select the item before recording actual payment.');
+ const initial=JSON.stringify(x),initialPlan=t.adventurePlanId||'',f0=financeRead(),d0=debtRead(),sig=adPaySnapshot(),gross=adMyCost(x),credit=adLinkedCredit(roAccount(d0),t,x),my=gross==null?null:Math.max(0,adRound(gross-credit)),paid=adPayTotal(x);
+ if(adPaymentRows(x).some(p=>!adPaySourceState(f0,d0,p).ok))return mlmrToast('Reconcile the existing financial link before recording another payment.');
+ if(my!=null&&paid>=my-.004&&(paid>0||credit>0))return mlmrToast('Your portion is already fully linked.');
+ const cards=d0.accounts.filter(a=>a.type==='card'&&(!a.closed||a.charges?.length));
+ const plan=f0.plans.find(p=>p.id===initialPlan);
+ const preferred=plan&&cards.find(a=>a.name===plan.account);
+ const v=await lifeForm('Record my payment · '+x.title,[
+  ['source','Paid from',preferred?'card:'+preferred.id:'checking','select',[['checking','Checking'],...cards.map(a=>['card:'+a.id,a.name+(a.closed?' (existing charges only)':'')])]],
+  ['amount','Actual amount paid ($)',my==null?'':adRound(Math.max(0,my-paid)),'number'],
+  ['date','Actual payment / card posting date',adPayToday(),'date'],
+  ['mode','Financial record','existing','select',[['existing','Link an existing transaction or charge'],['new','Record a new transaction or charge']]],
+  ['settlement','What does this payment cover?','full','select',[['full','Full remaining personal portion'],['partial','Partial payment / deposit']]]
+ ]);if(!v)return;
+ try{
+  const amount=adPayAmount(v.amount),date=adISO(v.date);if(amount==null||!date||date>adPayToday())throw Error('Enter a positive amount and an actual date no later than today.');
+  if(!adPaySame(sig))throw Error('Financial records changed while the form was open. Reopen the payment.');
+  const card=cards.find(a=>'card:'+a.id===v.source);
+  if(v.source!=='checking'&&!card)throw Error('Choose a valid payment account.');
+  let q={id:'ad-pay-'+royalTripId(),source:v.source,amount,date,mode:v.mode,full:v.settlement==='full',planId:adPayValidPlan(plan)?plan.id:'',reserve:false};
+  if(initialPlan&&!q.planId){
+   if(!await mlmrConfirm('The linked plan is not active or paused. Record this payment without a plan allocation?'))return;
+  }
+  const matches=card?adPayCardCandidates(card,date,amount):adPayCheckingCandidates(f0,d0,date,amount);
+  if(v.mode==='existing'){
+   if(!matches.length)throw Error('No unlinked completed '+(card?'card charge':'checking transaction')+' matches that date and amount. Check the details, or choose Record a new transaction if it has not been logged.');
+   const opts=card?matches.map(({c,i})=>[String(i),c.description||'Card charge']):matches.map(r=>[r.statusKey,r.title]);
+   const choice=await mlmrPick('Choose the existing '+(card?'card charge':'checking transaction'),opts[0][0],opts);if(choice==null||!opts.some(o=>o[0]===choice))return;
+   if(card)q.existingIndex=Number(choice);else q.existingKey=choice;
+  }else{
+   const allMatches=card?adPayCardCandidates(card,date,amount,true):adPayCheckingCandidates(f0,d0,date,amount,true);
+   if(card&&nutritionRead().shoppingHistory?.some(h=>h.date===date&&adPayRound(roShoppingAmount(h,card))===amount)&&!allMatches.length)throw Error('A shopping receipt already records a matching card purchase. Reconcile that receipt and card charge before linking the experience, rather than duplicate it.');
+   if(allMatches.length&&!await mlmrConfirm('A matching '+(card?'card charge':'checking transaction')+' already exists on this date for '+adMoney(amount)+'. Create a separate record ONLY if this really is a different payment?'))return;
+   const fields=[['balance','Recorded '+(card?'card':'checking')+' balance','included','select',[['included','Already reflected — do not change balance'],['adjust',card?'Not reflected — add charge to balance':'Not reflected — deduct payment from checking']]]];
+   if(card?.royalOne?.version===1)fields.push(['category','Royal ONE rewards eligibility','unclassified','select',roCategories]);
+   if(!card&&q.planId&&psCashReserve(plan,date.slice(0,7))>=amount&&psCashReserve(plan,adPayToday().slice(0,7))>=amount)fields.push(['reserve','Spending plan funding','regular','select',[['regular','Regular checking (no protected reserve used)'],['reserve','Use protected checking funds']]]);
+   const opt=await lifeForm('Confirm balance handling',fields);if(!opt)return;q.balanceMode=opt.balance;q.category=opt.category;q.reserve=opt.reserve==='reserve';
+  }
+  if(!card&&v.mode==='existing'&&q.planId&&!f0.plans.some(p=>(p.links||[]).some(l=>l.key===q.existingKey))&&psCashReserve(plan,date.slice(0,7))>=amount&&psCashReserve(plan,adPayToday().slice(0,7))>=amount){
+   const choice=await mlmrPick('How was this paid from the plan?','regular',[['regular','Regular checking'],['reserve','Use protected checking funds']]);if(!choice)return;q.reserve=choice==='reserve';
+  }
+  const action=v.mode==='existing'?'Link the existing record; no balance change.':q.balanceMode==='adjust'?(card?'Add to the recorded card balance.':'Deduct from the recorded checking balance.'):'Create the ledger record; leave the recorded balance unchanged.';
+  const planText=q.planId?'Assign '+adMoney(amount)+' to '+plan.name+(card?' as a card charge, not a checking payment.':' as a cleared expense.'):'No new plan allocation.';
+  if(!await mlmrConfirm(adMoney(amount)+' · '+(card?.name||'Checking')+' · '+adDate(date)+'\n\n'+action+'\n'+planText+(q.reserve?' Use '+adMoney(amount)+' of protected checking funds.':'')+'\n\n'+(q.full&&adPayer(x)==='me'?'Mark the full personal cost paid at '+adMoney(adRound(paid+amount+credit))+'.\n':'')+'This records an actual payment in the app only. It does not send money.'))return;
+  t=adFind(id);x=adItems(t).find(z=>z.id===eid);
+  if(!x||JSON.stringify(x)!==initial||(t.adventurePlanId||'')!==initialPlan||!adPaySame(sig))throw Error('Adventure or account data changed. Reopen the payment. Nothing saved.');
+  const f=financeRead(),d=debtRead(),result=adPayApply(t,x,f,d,q);
+  if(adPayCommit(t,result.next,f,d)){render();mlmrToast('Payment linked to '+result.payment.sourceLabel+(result.payment.planId?' and spending plan':'')+'.')}
+ }catch(e){mlmrToast(e.message)}
+}
+async function adPayAttachPlan(id,eid,pid){
+ let t=adFind(id),x=adItems(t).find(r=>r.id===eid),p=x&&adPaymentRows(x).find(z=>z.id===pid);if(!p||p.planId)return;
+ const f=financeRead(),d=debtRead(),plan=f.plans.find(p=>p.id===t.adventurePlanId),sig=adPaySnapshot(),initial=JSON.stringify(x);
+ if(!adPayValidPlan(plan))return mlmrToast('Link an active or paused spending plan first.');
+ if(!await mlmrConfirm('Assign this existing '+adMoney(p.amount)+' payment to '+plan.name+'? No balances will change. Checking payments use regular funding; no protected reserve will be consumed.'))return;
+ if(!adPaySame(sig)||JSON.stringify(adItems(t).find(r=>r.id===eid))!==initial||t.adventurePlanId!==plan.id)return mlmrToast('Data changed. Reopen and try again.');
+ try{
+  const ref=adPaySourceState(f,d,p);if(!ref.ok)throw Error('The linked financial record needs reconciliation first.');
+  const actualPlan=p.source==='checking'?adPayPlanForChecking(f,p.reference,p.amount,plan.id,p.id,false,p.date,x.title+' · '+t.destination):adPayPlanForCard(f,ref.record.c,plan.id,ref.record.a);
+  const next={...x,payments:adPaymentRows(x).map(z=>z.id===pid?{...z,planId:actualPlan}:z)};
+  if(adPayCommit(t,next,f,d)){render();mlmrToast('Existing payment linked to the spending plan.')}
+ }catch(e){mlmrToast(e.message)}
+}
+async function adPayDetach(id,eid,pid){
+ let t=adFind(id),x=adItems(t).find(r=>r.id===eid),p=x&&adPaymentRows(x).find(z=>z.id===pid);if(!p)return;
+ const f=financeRead(),d=debtRead(),sig=adPaySnapshot(),initial=JSON.stringify(x);
+ if(!await mlmrConfirm('Unlink '+adMoney(p.amount)+' from this experience? The actual checking transaction or card charge, balance and any spending-plan allocation will remain unchanged. To correct an erroneous financial record, reconcile it separately.'))return;
+ if(!adPaySame(sig)||JSON.stringify(adItems(t).find(r=>r.id===eid))!==initial)return mlmrToast('Data changed. Reopen and try again.');
+ if(p.source==='checking'){
+  let r=adPayCheckingRow(f,p.reference);if(r?.marker===pid)delete f.occurrences[p.reference].adventurePaymentId;
+  if(r?.entry.adventurePaymentId===pid)delete r.entry.adventurePaymentId;
+ }else{const ref=adPayCardRow(d,pid,p.accountId);if(ref)delete ref.c.adventurePaymentId}
+ const next={...x,payments:adPaymentRows(x).filter(z=>z.id!==pid)};
+ if(adPayCommit(t,next,f,d)){render();mlmrToast('Unlinked from adventure. Financial records unchanged.')}
+}
+function adPayPanel(t,x,f=financeRead(),d=debtRead()){
+ const id=adArg(t.id),eid=adArg(x.id),payer=adPayer(x),mine=adMyCost(x),paid=adPayTotal(x),rows=adPaymentRows(x),plan=adPlan(t);
+ const other=payer&&!adMyPayer(x),credit=adMyPayer(x)?adLinkedCredit(roAccount(d),t,x):0,remaining=mine==null?null:Math.max(0,adRound(mine-paid-credit));
+ const record=adMyPayer(x)&&adChosen(x)&&rows.every(p=>adPaySourceState(f,d,p).ok)&&(remaining==null||remaining>0);
+ return '<div class="ad-payment"><div class="ad-pay-head"><div><small>Who’s paying?</small><b>'+adE(adPayerLabel(x))+'</b></div>'+adBtn(payer?'Change':'Assign payer','adPayerEdit('+id+','+eid+')')+'</div>'+
+ (!payer?'<small>Assign a payer to separate your expenses from gifts.</small>':other?'<small>Covered by someone else · no personal financial entry.</small>':'<div class="ad-pay-totals"><span>My portion <b>'+(mine==null?'Not set':adMoney(mine))+'</b></span><span>My recorded payments <b>'+adMoney(paid)+'</b></span>'+(credit?'<span>Actual onboard credit used <b>'+adMoney(credit)+'</b></span>':'')+(remaining!=null?'<span>Still to record <b>'+adMoney(remaining)+'</b></span>':'')+'</div>')+
+ (rows.length?'<details class="ad-pay-history"><summary>'+rows.length+' linked payment'+(rows.length===1?'':'s')+'</summary>'+rows.map(p=>{const valid=adPaySourceState(f,d,p).ok;return '<div class="ad-pay-item"><div><b>'+adE(p.sourceLabel)+'</b><small>'+adE(adDate(p.date))+' · '+adE(p.planId?adPayPlanName(f,p.planId):'No plan allocation')+'</small>'+(valid?'':'<small class="ad-pay-warning">Financial record changed — reconcile before recording again.</small>')+'</div><strong>'+adMoney(p.amount)+'</strong><div class="ad-actions">'+(!p.planId&&plan&&valid?adBtn('Link to spending plan','adPayAttachPlan('+id+','+eid+','+adArg(p.id)+')'):'')+adBtn('Unlink','adPayDetach('+id+','+eid+','+adArg(p.id)+')')+'</div></div>'}).join('')+'</details>':'')+
+ (adMyPayer(x)&&x.status==='Paid'&&!rows.length?'<small class="ad-pay-warning">Marked paid, but no financial record linked. Link an existing payment if already entered.</small>':'')+
+ (record?adBtn(rows.length?'Record another payment':'Record / link payment','adPayStart('+id+','+eid+')',false):'')+'</div>';
+}
+
 function adLinkedCredit(a,t,x,base=null){return adRound((base?.uses||a?.royalOne?.boutique?.uses||[]).filter(u=>u.tripId===t.id&&u.experienceId===x.id).reduce((n,u)=>n+(Number(u.amount)||0),0))}
 function adProjectedWishes(a,b){
  const seen=new Set(b.wishlist.map(w=>w.tripId+'|'+adNorm(w.title)));
  const rows=[];
  for(const t of travelTrips())for(const x of adItems(t)){
-  if(!roEligibleTrip(t)||!x.reward||!['Selected','Booked'].includes(x.status))continue;
+  if(adIsTravel(x)||!roEligibleTrip(t)||!x.reward||!['Selected','Booked'].includes(x.status)||(adPayer(x)&&!adMyPayer(x)))continue;
   let key=t.id+'|'+adNorm(x.title);if(seen.has(key))continue;seen.add(key);
-  let cost=adCost(x),remaining=cost==null?null:Math.max(0,adRound(cost-adLinkedCredit(a,t,x,b)));
+  let cost=adPayer(x)?adMyCost(x):adCost(x),remaining=cost==null?null:Math.max(0,adRound(cost-adPayTotal(x)-adLinkedCredit(a,t,x,b)));
   if(remaining===0)continue;
   rows.push({id:'adv-exp:'+x.id,title:x.title,tripId:t.id,category:x.type==='Shore excursion'?'Excursion':'Other',amount:remaining,note:'Linked to Experience Wishlist · '+x.status,adExperience:true});
  }
@@ -7199,9 +7534,10 @@ function adProjectedWishes(a,b){
 function adByWish(id){if(typeof id!=='string'||!id.startsWith('adv-exp:'))return null;const key=id.slice(8);for(const t of travelTrips()){let row=adItems(t).find(x=>x.id===key);if(row)return {t,row}}return null}
 async function adUnwish(t,x){if(!await mlmrConfirm('Remove this experience from the Royal ONE wishlist? The adventure experience and credit history will stay.'))return;if(adPersist(t,{experiences:adItems(t).map(r=>r.id===x.id?{...r,reward:false}:r)}))render()}
 async function adExpSave(t,row){
+ try{adPayCheckPayer(row)}catch(e){mlmrToast(e.message);return false}
  const rows=adItems(t),old=rows.find(x=>x.id===row.id);
  if(row.alternative&&adChosen(row)){
-  const others=rows.filter(x=>x.id!==row.id&&x.alternative===row.alternative&&adChosen(x));
+  const others=rows.filter(x=>x.id!==row.id&&adIsTravel(x)===adIsTravel(row)&&x.alternative===row.alternative&&adChosen(x));
   if(others.some(x=>['Booked','Paid'].includes(x.status))){mlmrToast('A competing option is already booked or paid. Resolve that booking before selecting another.');return false}
   if(others.length&&!await mlmrConfirm('Switch to '+row.title+'? The other alternative will return to Considering.'))return false;
   if(others.length){const ids=new Set(others.map(x=>x.id));return adPersist(t,{experiences:[...rows.map(x=>x.id===row.id?row:ids.has(x.id)?{...x,status:'Considering'}:x),...(!old?[row]:[])]})}
@@ -7213,18 +7549,18 @@ async function adExpQuick(id,eid){
  if(await adExpSave(t,{...x,status:x.status==='Considering'?'Selected':'Considering'}))render()
 }
 async function adExpEdit(id,eid='',date=''){
- const t=adFind(id);if(!t)return;const old=adItems(t).find(x=>x.id===eid);
- const types=['Shore excursion','Tour','Dining','Activity','Attraction','Transport','Other'],levels=['','Easy','Moderate','Strenuous'];
- const f=[['title','Experience name',old?.title||''],['place','Destination / port',old?.place||''],['date','Planned date (optional)',old?.date||date||'','date'],['type','Experience type',old?.type||'Activity','select',types.map(x=>[x,x])],['status','Planning status',old?.status||'Considering','select',adStates.map(x=>[x,x])],['price','Estimated price per person ($)',old?.price??'','number'],['regular','Regular price per person ($, optional)',old?.regular??'','number'],['guests','Guests covered by this budget',old?.guests||1,'number'],['actual','Actual total paid or booked ($, optional)',old?.actual??'','number'],['duration','Duration (optional)',old?.duration||''],['level','Activity level',old?.level||'','select',levels.map(x=>[x,x||'Not specified'])],['alternative','Alternative group (optional; same group = choose one)',old?.alternative||''],['note','Reservation details, links and notes',old?.note||'','textarea']];
+ const t=adFind(id);if(!t)return;const old=adItems(t).find(x=>x.id===eid);if(adIsTravel(old))return adTravelExpenseEdit(id,eid,date);
+ const types=adExperienceTypes,levels=['','Easy','Moderate','Strenuous'];
+ const f=[['title','Experience name',old?.title||''],...(!old?[['payer','Who is paying?', '', 'select',adPayers.filter(([k])=>!['other','shared'].includes(k))]]:[]),['place','Destination / port',old?.place||''],['date','Planned date (optional)',old?.date||date||'','date'],['type','Experience type',old?.type||'Activity','select',types.map(x=>[x,x])],['status','Planning status',old?.status||'Considering','select',adStates.map(x=>[x,x])],['price','Estimated price per person ($)',old?.price??'','number'],['regular','Regular price per person ($, optional)',old?.regular??'','number'],['guests','Guests covered by this budget',old?.guests||1,'number'],['actual','Actual total paid or booked ($, optional)',old?.actual??'','number'],['duration','Duration (optional)',old?.duration||''],['level','Activity level',old?.level||'','select',levels.map(x=>[x,x||'Not specified'])],['alternative','Alternative group (optional; same group = choose one)',old?.alternative||''],['note','Reservation details, links and notes',old?.note||'','textarea']];
  if(roEligibleTrip(t))f.push(['reward','Include in Royal ONE wishlist when selected or booked',old?.reward||false,'checkbox']);
  const q=await lifeForm(old?'Edit experience':'Add experience',f);if(!q)return;
  const v=k=>q[k]===''||q[k]==null?null:Number(q[k]);let guests=Number(q.guests);
  if(!q.title?.trim()||!adStates.includes(q.status)||!types.includes(q.type)||!Number.isInteger(guests)||guests<1||guests>50||['price','regular','actual'].some(k=>v(k)!==null&&(!Number.isFinite(v(k))||v(k)<0))){mlmrToast('Enter a name, valid nonnegative prices and 1–50 guests.');return}
- const row={...old,id:old?.id||royalTripId(),title:q.title.trim(),place:q.place.trim(),date:q.date||'',type:q.type,status:q.status,price:v('price'),regular:v('regular'),guests,actual:v('actual'),duration:q.duration.trim(),level:q.level,alternative:q.alternative.trim().toLowerCase(),note:q.note||'',reward:roEligibleTrip(t)&&!!q.reward};
+ const row={...old,...(!old?{payer:q.payer||''}:{}),id:old?.id||royalTripId(),title:q.title.trim(),place:q.place.trim(),date:q.date||'',type:q.type,status:q.status,price:v('price'),regular:v('regular'),guests,actual:v('actual'),duration:q.duration.trim(),level:q.level,alternative:q.alternative.trim().toLowerCase(),note:q.note||'',reward:roEligibleTrip(t)&&!!q.reward};
  if(await adExpSave(t,row))render();
 }
 async function adExpRemove(id,eid){
- const t=adFind(id),x=adItems(t).find(r=>r.id===eid);if(!x||!await mlmrConfirm('Remove '+x.title+' from this adventure? Any actual card transactions and redeemed credit history will stay unchanged.'))return;
+ const t=adFind(id),x=adItems(t).find(r=>r.id===eid);if(x&&adPaymentRows(x).length)return mlmrToast('Unlink the recorded payments first. Financial records are never removed by deleting an experience.');if(!x||!await mlmrConfirm('Remove '+x.title+' from this adventure? Any actual card transactions and redeemed credit history will stay unchanged.'))return;
  if(adPersist(t,{experiences:adItems(t).filter(r=>r.id!==eid)}))render()
 }
 
@@ -7235,8 +7571,8 @@ async function adLinkPlan(id){
 }
 function adOpenPlan(id){let t=adFind(id),p=t&&adPlan(t);if(!p)return;financePage='plans';if(typeof f36open!=='undefined')f36open=false;navigate('finances');requestAnimationFrame(()=>{let d=[...document.querySelectorAll('.ps-plan-card')].find(e=>e.dataset.planId===p.id);if(d){d.open=true;d.style.scrollMarginTop='100px';d.scrollIntoView({block:'start'})}})}
 function adSummaryCards(t){
- const s=adStats(t),p=adPlan(t),budget=adNum(p?.target??t.budget);
- return '<div class="ad-summary"><div><small>'+(p?'Plan target':'Trip budget')+'</small><b>'+(budget==null?'Not set':adMoney(budget))+'</b></div><div><small>Chosen experiences</small><b>'+s.chosen.length+' · '+adMoney(s.total)+'</b></div><div><small>Preparation</small><b data-ad-prep>'+adPrepCount(t)+'</b></div></div>';
+ const s=adStats(t),ap=adPersonalStats(t),p=adPlan(t),budget=adNum(p?.target??t.budget);
+ return '<div class="ad-summary"><div><small>'+(p?'Plan target':'Trip budget')+'</small><b>'+(budget==null?'Not set':adMoney(budget))+'</b></div><div><small>My share'+(ap.unassignedCount?' + unassigned':'')+'</small><b>'+adMoney(ap.mine+ap.unassigned)+'</b></div><div><small>Preparation</small><b data-ad-prep>'+adPrepCount(t)+'</b></div></div>';
 }
 function adDisclosure(key,title,body,open=false){return '<details class="ad-disclosure" data-ad-fold="'+adE(key)+'" '+(open?'open':'')+'><summary>'+adE(title)+'</summary><div class="ad-dis-body">'+body+'</div></details>'}
 const adText=x=>'<div class="ad-prose">'+adE(x||'')+'</div>';
@@ -7249,22 +7585,28 @@ function adOverview(t){
  if(!p)tasks.push(adBtn('Link spending plan','adLinkPlan('+id+')'));
  return snapshot+(tasks.length?'<div class="ad-subcard"><h4>Next planning steps</h4><div class="ad-actions">'+tasks.join('')+'</div></div>':'')+
  (t.notes?adDisclosure('story','💌 The story behind this adventure',adText(t.notes)):'')+
- adDisclosure('reservations','🎟️ Reservations & travel details',t.bookings?adText(t.bookings)+adBtn('Edit reservations','travelOpen('+id+')'): '<p class="muted">No reservations saved yet.</p>'+adBtn('Add reservation details','travelOpen('+id+')'))+
+ '<div class="ad-subcard"><div class="ad-section-head"><h4>✈️ Travel &amp; accommodations</h4>'+adBtn('Open travel','adHubGo(\'travel\')')+'</div><p>'+adTravelItems(t).length+' saved · '+adMoney(adStats(t,'travel').total)+' chosen</p></div>'+
+ adDisclosure('reservations','🎟️ Reservation notes',t.bookings?adText(t.bookings)+adBtn('Edit reservations','travelOpen('+id+')'): '<p class="muted">No reservations saved yet.</p>'+adBtn('Add reservation details','travelOpen('+id+')'))+
  (roEligibleTrip(t)?'<p class="ad-footnote">Crown & Anchor membership and Royal ONE rewards are in Budget & rewards.</p>':'');
 }
 
 function adExpDayLine(t,experiences){
  if(!experiences.length)return '';
- const id=adArg(t.id),chosen=experiences.filter(adChosen),ideas=experiences.filter(x=>!adChosen(x));
- const row=x=>'<div class="ad-day-exp-row"><div><b>'+adE(x.title)+'</b>'+(x.place?'<small>'+adE(x.place)+'</small>':'')+'</div><span class="ad-status" data-ad-status="'+adE(x.status||'Considering')+'">'+adE(x.status||'Considering')+'</span>'+adBtn('Edit','adExpEdit('+id+','+adArg(x.id)+')',true,'aria-label="Edit experience"')+'</div>';
- return '<div class="ad-day-exp"><h4>Experiences</h4>'+chosen.map(row).join('')+(ideas.length?'<div class="ad-day-ideas"><small>Under consideration'+(ideas.some(x=>x.alternative)?' · alternatives are not bookings':'')+'</small>'+ideas.map(row).join('')+'</div>':'')+'</div>';
+ const id=adArg(t.id);
+ const row=x=>'<div class="ad-day-exp-row"><div><b>'+adE(x.title)+'</b>'+(x.place?'<small>'+adE(x.place)+'</small>':'')+(adPayer(x)?'<small>Payer: '+adE(adPayerLabel(x))+'</small>':'')+'</div><span class="ad-status" data-ad-status="'+adE(x.status||'Considering')+'">'+adE(x.status||'Considering')+'</span>'+adBtn('Edit','adExpEdit('+id+','+adArg(x.id)+')',true,'aria-label="Edit planned item"')+'</div>';
+ const block=(items,title)=>{
+  if(!items.length)return '';
+  const chosen=items.filter(adChosen),ideas=items.filter(x=>!adChosen(x));
+  return '<div class="ad-day-exp"><h4>'+title+'</h4>'+chosen.map(row).join('')+(ideas.length?'<div class="ad-day-ideas"><small>Under consideration'+(ideas.some(x=>x.alternative)?' · alternatives are not bookings':'')+'</small>'+ideas.map(row).join('')+'</div>':'')+'</div>';
+ };
+ return block(experiences.filter(adIsTravel),'Travel &amp; accommodations')+block(experiences.filter(x=>!adIsTravel(x)),'Experiences');
 }
 function adCalendarRow(t,d){
  const id=adArg(t.id),date=adArg(d.date),title=adCalendarTitle(d),chosen=d.experiences.filter(adChosen),ideas=d.experiences.length-chosen.length;
  const extras=d.records.length?chosen.length+' planned'+(ideas?' · '+ideas+' considering':''):chosen.length>1?chosen.length+' planned'+(ideas?' · '+ideas+' considering':''):chosen.length?chosen[0].status+(ideas?' · '+ideas+' considering':''):ideas?ideas+' considering':'';
  const saved=d.records.map((r,i)=>'<div class="ad-day-plan">'+(i?'<h4>'+adE(r.day.title||'Additional plan')+'</h4>':'')+(r.day.body?adText(r.day.body):'')+'<div class="ad-actions">'+adBtn('Edit plan','adDayEdit('+id+','+r.index+')')+(!r.legacy?adBtn('Remove saved plan','adRemoveDayPlan('+id+','+r.index+')'):'')+'</div></div>').join('');
  const summary=adE(adDate(d.date))+(d.number==null?' · Outside trip dates':'');
- return '<details class="ad-day" data-ad-date="'+adE(d.date)+'"><summary><div class="ad-day-number">'+(d.number??'•')+'</div><div><small>'+summary+'</small><b>'+adE(title)+'</b>'+(d.experiences.length&&extras?'<small class="ad-day-summary-exp">'+adE(extras)+'</small>':'')+'</div><span class="ad-arrow">⌄</span></summary><div class="ad-day-body">'+saved+(!d.records.length&&!d.experiences.length?'<p class="muted">No plans yet.</p>':'')+adExpDayLine(t,d.experiences)+'<div class="ad-actions ad-day-actions">'+(!d.records.length?adBtn('+ Add plan','adDayAdd('+id+','+date+')'):'')+adBtn('+ Experience','adExpEdit('+id+',\'\','+date+')')+'</div></div></details>';
+ return '<details class="ad-day" data-ad-date="'+adE(d.date)+'"><summary><div class="ad-day-number">'+(d.number??'•')+'</div><div><small>'+summary+'</small><b>'+adE(title)+'</b>'+(d.experiences.length&&extras?'<small class="ad-day-summary-exp">'+adE(extras)+'</small>':'')+'</div><span class="ad-arrow">⌄</span></summary><div class="ad-day-body">'+saved+(!d.records.length&&!d.experiences.length?'<p class="muted">No plans yet.</p>':'')+adExpDayLine(t,d.experiences)+'<div class="ad-actions ad-day-actions">'+(!d.records.length?adBtn('+ Add plan','adDayAdd('+id+','+date+')'):'')+adBtn('+ Travel','adTravelExpenseEdit('+id+',\'\','+date+')')+adBtn('+ Experience','adExpEdit('+id+',\'\','+date+')')+'</div></div></details>';
 }
 async function adRemoveDayPlan(id,index){
  const t=adFind(id);if(!t)return;const day=adDays(t)[index];if(!day)return;
@@ -7282,7 +7624,7 @@ function adItinerary(t){
  (cal.truncated?'<p class="muted">The first 3,660 calendar days and all saved dated items are shown. Shorten the trip dates to see every open day.</p>':'')+
  (rows||'<p class="muted">No dates or planned days yet.</p>')+
  (undated?'<h4>Undated plans</h4>'+undated:'')+
- (cal.flexible.length?adDisclosure('flex-exp','✨ Experiences without a date · '+cal.flexible.length,adExpDayLine(t,cal.flexible)):'')+
+ (cal.flexible.length?adDisclosure('flex-exp','Plans without a date · '+cal.flexible.length,adExpDayLine(t,cal.flexible)):'')+
  adDisclosure('research','🍽️ Research & recommendations',other?adText(other)+adBtn('Edit research','travelEditExtras('+id+')'): '<p class="muted">Keep restaurant ideas, tips and useful links here.</p>'+adBtn('Add research','travelEditExtras('+id+')'))+
  (original.length?adDisclosure('source',cal.days.length?'🗒️ Original itinerary notes':'🗒️ Itinerary notes',original.map(adText).join('<hr>')+(!real.length?adBtn('Edit pasted notes','travelOpen('+id+')'):'<p class="muted">Original text retained for reference. Edit your active days above.</p>')):'');
 }
@@ -7290,17 +7632,17 @@ function adItinerary(t){
 function adExperienceCard(t,x){
  const id=adArg(t.id),eid=adArg(x.id),price=adNum(x.price),regular=adNum(x.regular),savings=price!=null&&regular!=null&&regular>price?adRound((regular-price)*adGuests(x)):0,a=roEligibleTrip(t)?roAccount():null,credit=a?adLinkedCredit(a,t,x):0;
  const status=adStates.includes(x.status)?x.status:'Considering',chosen=adChosen(x);
- let reward=roEligibleTrip(t)?'<small class="ad-exp-reward">'+(x.reward?(['Selected','Booked'].includes(status)?'💳 Linked Royal ONE wish':'💳 Reward preference saved'):'')+(credit?' · '+adMoney(credit)+' actual credit used':'')+'</small>':'';
- const meta=[x.place,x.type,x.duration,x.level].filter(Boolean).map(adE).join(' · ');
+ let reward=(credit||!adIsTravel(x)&&roEligibleTrip(t))?'<small class="ad-exp-reward">'+(!adIsTravel(x)&&x.reward&&(!adPayer(x)||adMyPayer(x))?(['Selected','Booked'].includes(status)?'💳 Linked Royal ONE wish':'💳 Reward preference saved'):'')+(credit?' · '+adMoney(credit)+' actual credit used':'')+'</small>':'';
+ const meta=adIsTravel(x)?[x.place,adTravelRange(x)].filter(Boolean).map(adE).join(' · '):[x.place,x.type,x.duration,x.level].filter(Boolean).map(adE).join(' · ');
  const cost=adCost(x),showPer=price!=null&&(adGuests(x)>1||price!==cost);
- return '<article class="ad-exp-card"><div class="ad-exp-content"><div class="ad-exp-top"><span class="ad-status" data-ad-status="'+adE(status)+'">'+adE(status)+'</span>'+(x.alternative?'<small>Choose one · '+adE(x.alternative)+'</small>':'')+'</div><div class="ad-exp-heading"><h4>'+adE(x.title)+'</h4><strong>'+adE(adCostLabel(x))+'</strong></div>'+(meta?'<p class="ad-exp-meta">'+meta+'</p>':'')+(showPer?'<small class="ad-exp-price-note">'+adMoney(price)+' per guest'+(adGuests(x)>1?' × '+adGuests(x):'')+'</small>':'')+(savings?'<small class="ad-exp-price-note">Was '+adMoney(regular)+' per guest · '+adMoney(savings)+' advertised savings</small>':'')+reward+
+ return '<article class="ad-exp-card"><div class="ad-exp-content"><div class="ad-exp-top"><span class="ad-status" data-ad-status="'+adE(status)+'">'+adE(status)+'</span>'+(x.alternative?'<small>Choose one · '+adE(x.alternative)+'</small>':'')+'</div><div class="ad-exp-heading"><h4>'+adE(x.title)+'</h4><strong>'+adE(adCostLabel(x))+'</strong></div>'+(meta?'<p class="ad-exp-meta">'+meta+'</p>':'')+(showPer?'<small class="ad-exp-price-note">'+adMoney(price)+(adIsTravel(x)?' estimated total':' per guest'+(adGuests(x)>1?' × '+adGuests(x):''))+'</small>':'')+(savings?'<small class="ad-exp-price-note">Was '+adMoney(regular)+(adIsTravel(x)?' total · ':' per guest · ')+adMoney(savings)+' advertised savings</small>':'')+reward+
  (x.note||x.source?adDisclosure('exp-note:'+x.id,'Details & quote source',adText(x.note)+(x.source?'<p class="muted">'+adE(x.source)+' · starting estimate; confirm for your sailing.</p>':'')):'')+
- '<div class="ad-actions">'+(['Considering','Selected'].includes(status)?adBtn(chosen?'Unselect':'Select experience','adExpQuick('+id+','+eid+')',chosen):'')+adBtn('Edit','adExpEdit('+id+','+eid+')')+(a&&chosen&&roCredit(a,t.id).remaining>0?adBtn('Record credit used','roCreditSpend('+id+','+eid+')'):'')+'</div>'+
- '<details class="ad-more"><summary>More options</summary><div class="ad-actions">'+adBtn('Remove experience','adExpRemove('+id+','+eid+')')+'</div></details></div></article>';
+ '<div class="ad-actions">'+(['Considering','Selected'].includes(status)?adBtn(chosen?'Unselect':adIsTravel(x)?'Select cost':'Select experience','adExpQuick('+id+','+eid+')',chosen):'')+adBtn('Edit','adExpEdit('+id+','+eid+')')+(a&&!adIsTravel(x)&&chosen&&(!adPayer(x)||adMyPayer(x))&&roCredit(a,t.id).remaining>0?adBtn('Record credit used','roCreditSpend('+id+','+eid+')'):'')+'</div>'+
+ adPayPanel(t,x)+'<details class="ad-more"><summary>More options</summary><div class="ad-actions">'+adBtn(adIsTravel(x)?'Move to Experiences':'Move to Travel & accommodations','adMoveExpense('+id+','+eid+')')+adBtn(adIsTravel(x)?'Remove travel expense':'Remove experience','adExpRemove('+id+','+eid+')')+'</div></details></div></article>';
 }
 function adExpSetFilter(v){adExpFilter=v;render()}
 function adExperiences(t){
- let id=adArg(t.id),s=adStats(t),rows=s.rows.filter(x=>adExpFilter==='All'||(adExpFilter==='Chosen'?adChosen(x):x.status===adExpFilter)),groups=new Map();
+ let id=adArg(t.id),s=adStats(t,'experience'),rows=s.rows.filter(x=>adExpFilter==='All'||(adExpFilter==='Chosen'?adChosen(x):x.status===adExpFilter)),groups=new Map();
  for(const x of [...rows].sort((a,b)=>(a.date||'9999').localeCompare(b.date||'9999'))){let k=x.date||'';if(!groups.has(k))groups.set(k,[]);groups.get(k).push(x)}
  return '<div class="ad-section-head"><h3>Experience Wishlist</h3>'+adBtn('+ Experience','adExpEdit('+id+')',false)+'</div>'+
  (adIsItaly(t)&&!t.adItalyImported?'<div class="ad-import-call"><b>🇮🇹 La Dolce Vita excursion collection</b><p>Seven ideas from your Royal Caribbean screenshots, with dates and advertised prices. Nothing is selected or booked yet.</p>'+adBtn('Import excursion ideas','adImportItaly('+id+')',false)+'</div>':'')+
@@ -7308,17 +7650,17 @@ function adExperiences(t){
  (s.unknown?'<p class="muted">'+s.unknown+' chosen items have no price yet.</p>':'')+
  (s.rows.length?'<div class="ad-filter"><label>Show <select onchange="adExpSetFilter(this.value)">'+['All','Chosen','Considering','Booked','Paid'].map(v=>'<option '+(adExpFilter===v?'selected':'')+'>'+v+'</option>').join('')+'</select></label></div>':'')+
  (rows.length?[...groups.values()].map(g=>'<section class="ad-exp-group"><h4>'+adE(adDate(g[0].date))+'</h4><div class="ad-exp-grid">'+g.map(x=>adExperienceCard(t,x)).join('')+'</div></section>').join(''):'<p class="muted">No experiences '+(s.rows.length?'match this filter':'saved yet')+'.</p>')+
- '<p class="ad-footnote">Considering options are excluded from the budget. Selected, booked and paid experiences count once. Quotes are estimates, not purchases.</p>'
+ '<p class="ad-footnote">Considering options are excluded from the budget. Assign who pays, then record or link actual payments for your portion. Quotes and Paid status alone do not change account balances.</p>'
 }
 function adBudget(t){
- const id=adArg(t.id),s=adStats(t),p=adPlan(t),budget=adNum(p?.target??t.budget),remaining=budget==null?null:adRound(budget-s.total),a=roEligibleTrip(t)?roAccount():null,credit=a?roCredit(a,t.id):null;
- const summary='<div class="ad-budget-hero"><small>'+(p?'Linked plan target':'Estimated trip budget')+'</small><strong>'+(budget==null?'Not set':adMoney(budget))+'</strong><div class="ad-budget-line"><span>Chosen experiences</span><b>'+adMoney(s.total)+'</b></div>'+(budget!=null?'<div class="ad-budget-line"><span>'+(remaining<0?'Over budget':'Remaining before other trip costs')+'</span><b>'+adMoney(Math.abs(remaining))+'</b></div><progress aria-label="Experience share of budget" value="'+Math.min(s.total,budget||1)+'" max="'+(budget||1)+'"></progress>':'')+'<div class="ad-budget-line"><span>Marked paid (experience tracker)</span><b>'+adMoney(s.paid)+'</b></div></div>';
+ const id=adArg(t.id),s=adStats(t),travel=adStats(t,'travel'),exp=adStats(t,'experience'),ap=adPersonalStats(t),p=adPlan(t),budget=adNum(p?.target??t.budget),potential=adRound(ap.mine+ap.unassigned),remaining=budget==null?null:adRound(budget-potential),a=roEligibleTrip(t)?roAccount():null,credit=a?roCredit(a,t.id):null;
+ const summary='<div class="ad-budget-hero"><small>'+(p?'Linked plan target':'Estimated trip budget')+'</small><strong>'+(budget==null?'Not set':adMoney(budget))+'</strong><div class="ad-budget-line"><span>Total chosen adventure costs</span><b>'+adMoney(s.total)+'</b></div><div class="ad-budget-line ad-budget-component"><span>Travel &amp; accommodations</span><b>'+adMoney(travel.total)+'</b></div><div class="ad-budget-line ad-budget-component"><span>Experiences &amp; excursions</span><b>'+adMoney(exp.total)+'</b></div><div class="ad-budget-line"><span>My portion</span><b>'+adMoney(ap.mine)+'</b></div><div class="ad-budget-line"><span>Covered by others</span><b>'+adMoney(ap.others)+'</b></div>'+(ap.unassignedCount?'<div class="ad-budget-line"><span>Unassigned ('+ap.unassignedCount+')</span><b>'+adMoney(ap.unassigned)+'</b></div>':'')+(budget!=null?'<div class="ad-budget-line"><span>'+(remaining<0?'Over budget':'Remaining after my portion &amp; unassigned')+'</span><b>'+adMoney(Math.abs(remaining))+'</b></div><progress aria-label="Personal share of trip budget" value="'+Math.min(potential,budget||1)+'" max="'+(budget||1)+'"></progress>':'')+'<div class="ad-budget-line"><span>My linked payments</span><b>'+adMoney(ap.logged)+'</b></div></div>';
  let plan='<div class="ad-subcard"><h4>Spending plan</h4>'+(p?'<b>'+adE(p.name)+'</b><p>'+adMoney(p.target)+' target · '+adE(p.status||'')+'</p>': t.adventurePlanId?'<p>Previously linked plan is no longer available.</p>':'<p>Link an existing plan to compare choices to its current target.</p>')+'<div class="ad-actions">'+adBtn(p?'Change link':'Link spending plan','adLinkPlan('+id+')',!p)+(p?adBtn('Open spending plan','adOpenPlan('+id+')',false):'')+adBtn('Edit trip budget','travelOpen('+id+')')+'</div></div>';
- const rows=s.chosen.map(x=>'<div class="ad-budget-line"><span>'+adE(x.title)+' <small>· '+adE(x.status)+'</small></span><b>'+adE(adCostLabel(x))+'</b></div>').join('');
+ const rows=items=>items.map(x=>'<div class="ad-budget-line"><span>'+adE(x.title)+' <small>'+adE(x.status)+' · '+adE(adPayerLabel(x))+(adPayer(x)==='shared'?' · My share '+adMoney(adMyCost(x)):'')+'</small></span><b>'+adE(adCostLabel(x))+'</b></div>').join('');
  let actual=credit?'<div class="ad-subcard"><h4>Actual cruise credit</h4><div class="ad-budget-line"><span>Redeemed</span><b>'+adMoney(credit.received)+'</b></div><div class="ad-budget-line"><span>Used</span><b>'+adMoney(credit.used)+'</b></div><div class="ad-budget-line"><span>Remaining in tracker</span><b>'+adMoney(credit.remaining)+'</b></div><small>Do not treat expected card bonuses as money already available. Confirm eligibility and expiry in the cruise planner.</small></div>':'';
- return '<h3>Budget & rewards</h3>'+summary+plan+'<div class="ad-subcard"><h4>Chosen experiences</h4>'+(rows||'<p class="muted">Select experiences to build your estimate.</p>')+(s.unknown?'<p class="muted">'+s.unknown+' chosen experiences are unpriced.</p>':'')+(s.paidUnknown?'<p class="muted">'+s.paidUnknown+' marked paid use an estimate until you enter the actual total.</p>':'')+adBtn('Open experiences',"adHubGo('experiences')")+'</div>'+actual+
+ return '<h3>Budget & rewards</h3>'+summary+plan+'<div class="ad-subcard"><h4>Travel &amp; accommodations</h4>'+(rows(travel.chosen)||'<p class="muted">No chosen travel expenses yet.</p>')+adBtn('Open travel',"adHubGo('travel')")+'</div><div class="ad-subcard"><h4>Chosen experiences</h4>'+(rows(exp.chosen)||'<p class="muted">No chosen experiences yet.</p>')+adBtn('Open experiences',"adHubGo('experiences')")+'</div>'+((s.unknown||ap.unknown||s.paidUnknown)?'<div class="ad-subcard">':'')+(s.unknown?'<p class="muted">'+s.unknown+' chosen costs are unpriced.</p>':'')+(ap.unknown?'<p class="muted">Some personal costs are not set yet.</p>':'')+(s.paidUnknown?'<p class="muted">'+s.paidUnknown+' marked paid use an estimate until you enter the actual total.</p>':'')+((s.unknown||ap.unknown||s.paidUnknown)?'</div>':'')+actual+
  (roEligibleTrip(t)?adDisclosure('cruise-rewards','⚓ Cruise loyalty & Royal ONE rewards',rfTravelPanel(t),true):'')+
- '<p class="ad-footnote">This is a planning view of the same experience records. Linking a plan or marking an experience paid does not create a transaction, increase a plan target, transfer funds, spend points or reserve an excursion. Record real payments in Finances.</p>';
+ '<p class="ad-footnote">Record or link an actual payment in Travel or Experiences. Checking purchases count as plan expenses; card charges count as linked card charges until the card is paid. Plan targets stay unchanged. Marking Paid alone does not create a transaction. Unassigned costs are included conservatively in the personal budget estimate.</p>';
 }
 function adPhotoMemoryRow(t,d,i){
  const id=adArg(t.id),photos=(d.photos||[]).filter(p=>adSafeImg(p?.data)),preview=photos.length?'<div class="ad-memory-photos">'+(d.photos||[]).map((p,k)=>adSafeImg(p?.data)?'<div><img loading="lazy" src="'+adSafeImg(p.data)+'" alt="Travel memory">'+adBtn('Remove','travelRemoveDayPhoto('+id+','+i+','+k+')')+'</div>':'').join('')+'</div>':'';
@@ -7350,7 +7692,7 @@ royalTripRefreshChecklist=function(t,panel){let ok=adOldCheckRefresh(t,panel);if
 travelRemovePacking=async function(id,pid){const t=adFind(id),x=adPrepItems(t).find(x=>x.id===pid);if(t&&x&&await mlmrConfirm('Remove this checklist item?'))if(adPersist(t,{packing:t.packing.filter(x=>x.id!==pid)}))render()};
 function adHub(t){
  const id=adArg(t.id),valid=adTabs.some(x=>x[0]===adHubTab);if(!valid)adHubTab='overview';
- const pane=adHubTab==='overview'?adOverview(t):adHubTab==='itinerary'?adItinerary(t):adHubTab==='experiences'?adExperiences(t):adHubTab==='preparation'?royalTripChecklistHtml(t):adHubTab==='budget'?adBudget(t):adMemories(t);
+ const pane=adHubTab==='overview'?adOverview(t):adHubTab==='itinerary'?adItinerary(t):adHubTab==='experiences'?adExperiences(t):adHubTab==='travel'?adTravelExpenses(t):adHubTab==='preparation'?royalTripChecklistHtml(t):adHubTab==='budget'?adBudget(t):adMemories(t);
  return '<section id="adventure-hub" class="ad-hub"><div class="ad-topline">'+adBtn('← All adventures',"travelGo('')")+adBtn('✎ Edit trip','travelOpen('+id+')')+'</div><header class="ad-hero"><div class="ad-kicker">'+adE(travelStatus(t))+'</div><h2>'+adE(t.destination)+'</h2><p>'+adE(travelDateRange(t))+'</p></header>'+adSummaryCards(t)+'<div class="ad-tabs" role="navigation" aria-label="Adventure sections">'+adTabs.map(([key,icon,label])=>'<button type="button" class="'+(key===adHubTab?'active':'')+'" aria-pressed="'+(key===adHubTab)+'" onclick="adHubGo(\''+key+'\')"><span aria-hidden="true">'+icon+'</span><b>'+label+'</b></button>').join('')+'</div><div class="ad-pane" data-ad-pane="'+adHubTab+'">'+pane+'</div></section>';
 }
 const adBaseTravel=travelSection;
