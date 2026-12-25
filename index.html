@@ -6328,6 +6328,7 @@ gwHtml=function(){let html=rrWalletBase.apply(this,arguments),doc=new DOMParser(
 </script>
 <style id="smart-kitchen-style">
 .sk-kitchen .rk-card,.sk-kitchen [data-kl-event]{min-width:0}.sk-kitchen h3.sk-heading{margin:18px 0 8px;text-align:center}.sk-kitchen .sk-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}.sk-kitchen .sk-summary>div{background:#e6eee7;border:1px solid #aec5b8;border-radius:12px;padding:10px;min-width:0;color:#21453c}.sk-summary small,.sk-summary strong{display:block;overflow-wrap:anywhere}.sk-summary small{font-size:.76rem}.sk-summary strong{font-size:.96rem;margin-top:3px}.sk-dishes{display:flex;flex-wrap:wrap;justify-content:center;gap:7px;margin-top:10px}.sk-dishes .btn{white-space:normal;overflow-wrap:anywhere;max-width:100%;margin:0}.sk-alert,.sk-success,.sk-notes,.sk-next{border-radius:12px;padding:12px;margin:10px 0;overflow-wrap:anywhere;color:#203b39!important}.sk-alert{background:#ffedcd;border:1px solid #edc38b}.sk-success{background:#e1f0e5;border:1px solid #b4d2bd}.sk-notes{background:#eaf0ed;border:1px solid #c4d4cc}.sk-next{background:#f0e8f3;border:1px solid #d3bfdb}.sk-kitchen :is(.sk-alert,.sk-notes,.sk-next) p{margin:5px 0 0!important;font-size:.86rem;line-height:1.45;color:#203b39!important}.sk-day{font-size:.86rem;text-transform:uppercase;letter-spacing:.05em;border-bottom:1px solid #a8bdb2;padding:8px 0 5px;margin:14px 0 0;color:inherit}.sk-step label{display:flex;align-items:flex-start;gap:8px;font-size:.93rem;line-height:1.4}.sk-step label input{margin-top:3px;flex:none}.sk-step label>span{min-width:0;overflow-wrap:anywhere}.sk-step small{display:block;font-size:.81rem;margin-top:4px;color:inherit!important}.sk-step input:checked+span{opacity:.65}.sk-resources{border:1px solid #b2c6ba;border-radius:10px;margin:10px 0;padding:10px}.sk-resources summary{font-weight:650}.sk-resources h4{margin:12px 0 4px}.sk-resources p{font-size:.83rem;line-height:1.4;margin:6px 0!important}.sk-timer{border-top:1px solid #c6d4ce;padding:8px 0}.sk-kitchen .sk-safety{font-size:.79rem;line-height:1.45;margin:12px 0!important}.sk-safety a{color:inherit;text-decoration:underline}.sk-kitchen button{max-width:100%;white-space:normal;overflow-wrap:anywhere}.sk-kitchen .rk-actions{flex-wrap:wrap;justify-content:center;gap:7px}.sk-kitchen .rk-step{padding:9px 0}.sk-kitchen .sk-heading{overflow-wrap:anywhere}@media(max-width:400px){.sk-summary>div{padding:8px!important}.sk-dishes .btn{font-size:.86rem}.sk-kitchen .rk-card{padding:10px!important}}
+.sk-time-edit{display:flex;justify-content:flex-end;margin:3px 0 0 26px}.sk-time-edit .btn{font-size:.76rem;padding:5px 9px;min-height:30px;margin:0}
 </style>
 <script id="smart-kitchen-scheduler">
 /* Royal Kitchen: conservative resource scheduling, explicit reheating choices,
@@ -6430,12 +6431,18 @@ function rkSmartHasStarted(j,e){let done=j.k.done||{},t=e.kitchenLive?.timers||{
 function rkSmartActualSlot(j,e,old,kind){let s={...old,i:j.i,name:j.name},prefix=kind==='reheat'?'reheat':'cook',pre=kind==='reheat'?'reheatHeat':'heat',check=kind==='reheat'?'reheatCheck':'check',actual=rkSmartActual(e,j,prefix),heat=rkSmartActual(e,j,pre),holding=kind==='cook'?rkSmartActual(e,j,'hold'):null,done=rkSmartActual(e,j,check),timers=e.kitchenLive?.timers||{},timer=timers[j.id+':'+prefix],holdTimer=timers[j.id+':hold'];let start=actual||timer?.started;
  if(start){let diff=start-s.cookStart;s.cookStart=start;s.end+=diff;s.start=heat||Math.min(s.start+diff,start)}else if(heat){let diff=heat-s.start;s.start=heat;s.cookStart+=diff;s.end+=diff}
  if(holding&&kind==='cook'){if(!start){s.cookStart=holding-j.cook*rkSmartMin;s.start=heat||s.cookStart-j.heat*rkSmartMin;}s.end=holding+j.hold*rkSmartMin;}
- if(timer?.end&&!done)s.end=Math.max(s.end,timer.end+(kind==='cook'?j.hold*rkSmartMin:0));
+ if(timer?.end&&!done&&!holding)s.end=Math.max(s.end,timer.end+(kind==='cook'?j.hold*rkSmartMin:0));
  if(kind==='cook'&&holdTimer?.end&&!done)s.end=Math.max(s.end,holdTimer.end);
- if(done)s.end=Math.max(s.cookStart,done);
+ let resting=kind==='cook'&&j.hold?rkSmartActual(e,j,'rest'):null;
+ if(done||resting)s.end=Math.max(s.cookStart,done||resting);
  // A paused phase has no known end; reserve estimated remaining time and warn.
- if(!done&&(timer?.remaining!=null||kind==='cook'&&holdTimer?.remaining!=null))s.end=Math.max(s.end,Date.now()+Math.max(0,timer?.remaining||0,holdTimer?.remaining||0)+(kind==='cook'&&!holdTimer?.remaining?j.hold*rkSmartMin:0));
+ if(!done&&!resting&&(!holding&&timer?.remaining!=null||kind==='cook'&&holdTimer?.remaining!=null))s.end=Math.max(s.end,Date.now()+Math.max(0,timer?.remaining||0,holdTimer?.remaining||0)+(kind==='cook'&&!holdTimer?.remaining?j.hold*rkSmartMin:0));
  return s
+}
+function rkSmartReady(j,p,e){
+ let c=p.cook,r=p.reheat,base=r?r.end:c.end,restApplies=!r||p.mode==='split';
+ if(restApplies&&j.rest){let t=e.kitchenLive?.timers?.[j.id+':rest'],actual=rkSmartActual(e,j,'rest')||t?.started;return Math.max(base,(actual?Math.max(base,actual):base)+j.rest*rkSmartMin,t?.end||0,t?.remaining!=null?Date.now()+t.remaining:0)}
+ return base
 }
 function rkSmartRows(j,p,e){let k=j.k,c=p.cook,r=p.reheat,rows=[],done=k.done||{},old=rkSmartActive(j,e),split=p.mode==='split';
  let put=(step,t,label)=>{let plannedT=t,actual=rkSmartActual(e,j,step),saved=old?.rows?.find(x=>x.step===step);if(done[step])t=actual||saved?.t||t;rows.push({key:j.id+':'+step,t,plannedT,actualT:actual,label,name:j.name,person:j.person,done:!!done[step],i:j.i,step})};
@@ -6448,7 +6455,7 @@ function rkSmartRows(j,p,e){let k=j.k,c=p.cook,r=p.reheat,rows=[],done=k.done||{
  else if(j.rest)put('rest',c.end,'Rest / carve · '+j.rest+' min');
  if(!r&&p.mode==='early')put('ready',c.end+j.rest*rkSmartMin,'If holding hot, keep at 140°F or above; serve at planned time');
  if(k.makeAhead)put('ahead',rkSmartLocal(rkSmartDay(j.date,-1),'12:00'),'Make ahead: '+k.makeAhead);
- put('serve',Math.max(j.serve,r?r.end+(split?j.rest*rkSmartMin:0):c.end+j.rest*rkSmartMin),'Serve');
+ put('serve',Math.max(j.serve,rkSmartReady(j,p,e)),'Serve');
  return rows
 }
 function rkSmartSnapshot(e,j,p,rows){return {eventId:e.id,eventDate:e.date,mode:p.mode,reason:p.reason||'',assumed:!!p.assumed,cook:{...p.cook},reheat:p.reheat?{...p.reheat}:null,rows:rows.map(x=>({...x}))}}
@@ -6493,7 +6500,7 @@ function rkSmartPlanCore(e){let rows=[],slots=[],missing=[],conflicts=[],notes=[
  let effectiveMeal=nominalMeal;
  for(let j of jobs.filter(j=>j.hold&&j.serve===nominalMeal)){
   let p=plans[j.i];if(!p||p.blocked)continue;
-  let ready=p.cook.end+j.rest*rkSmartMin;
+  let ready=rkSmartReady(j,p,e);
   for(let side of jobs.filter(x=>x.split&&x.serve===nominalMeal&&x.app===p.cook.appliance)){
    let prior=staged.find(v=>v.j.i===side.i);
    if(prior?.p.mode==='split'&&!side.k.done?.reheatCheck&&!prior.p.reheat)ready=Math.max(ready,p.cook.end+Math.max(5,side.split.heat)*rkSmartMin+side.split.finish*rkSmartMin+side.rest*rkSmartMin);
@@ -6516,7 +6523,7 @@ function rkSmartPlanCore(e){let rows=[],slots=[],missing=[],conflicts=[],notes=[
  for(let j of jobs){let p=plans[j.i];if(!p){let fallback={cook:rkSmartSlot(j,j.app,j.serve-j.rest*rkSmartMin),mode:'blocked',blocked:true};rows.push(...rkSmartRows(j,fallback,e).map(r=>r.done?r:{...r,blocked:true,label:'Unresolved · '+r.label+' · timing not confirmed'}));continue}
   if(p.reason)notes.push(j.name+' · '+p.reason);if(p.mode==='split')notes.push(j.name+' · first roast until fully cooked, chill promptly, then finish with rosemary at '+(p.reheat?.temp||j.temp)+'°F. Confirm 165°F throughout after reheating; do not leave the vegetables on the counter during the roast.');
   if(p.assumed)notes.push(j.name+' · proposed microwave reheating. Confirm that it is available and suitable in Kitchen settings or Edit timing.');
-  let ready=p.reheat?p.reheat.end+(p.mode==='split'?j.rest*rkSmartMin:0):p.cook.end+j.rest*rkSmartMin;
+  let ready=rkSmartReady(j,p,e);
   if(ready>j.serve)conflicts.push(j.name+' · earliest estimated ready time '+rkSmartTime(ready)+' ('+Math.ceil((ready-j.serve)/rkSmartMin)+' min after target). '+(p.mode==='split'?'Keep the roast’s oven reserved; adjust meal time or confirm an alternate oven.':'Adjust meal time or timing settings.'));
   if(!p.reheat&&!p.reheatPending&&(p.mode==='early'||rkSmartHasStarted(j,e))&&!j.k.done?.serve&&j.serve-(p.cook.end+j.rest*rkSmartMin)>30*rkSmartMin)conflicts.push(j.name+' · serving has been delayed. Confirm safe hot holding or chill and reheat; do not leave cooked food out.');
   if(j.hold)notes.push(j.name+' · '+p.cook.appliance+' reserved continuously from preheat through residual heat; do not open the oven for another dish.');
@@ -6550,13 +6557,58 @@ rkEdit=async function(id,i){let e=rxEvent(id),d=e?.dishes?.[i],k=d?.kitchen||{};
  if(Number(k.prep||0)!==Number(q.prep||0))mlmrToast('Preparation estimate saved · schedule recalculated'+(k.done?.prep?' · completed prep preserved':''));
 };
 rkMeal=async function(id){let e=rxEvent(id),old=e.mealTime||e.time||'',q=await lifeForm('Feast serving time',[['mealTime','Meal time (blank = event start)',e.mealTime||'','time']]);if(!q)return;let next=q.mealTime||e.time||'';for(let d of e.dishes||[]){let k=d.kitchen;if(k?.serve===old&&(!k.date||k.date===e.date))k.serve=next}e.mealTime=q.mealTime;rkSmartOpen.add(id);rxSocialSave()};
+function rkSmartShiftPreview(e,delta){
+ let planning=!rkSmartLiveMode(e),base=rkSmartLocal(e.date,e.mealTime||e.time||''),before=rkSmartPlan(e,{planning});
+ if(!Number.isFinite(base)||!Number.isFinite(before.effectiveMeal))return null;
+ let target=before.effectiveMeal+delta*rkSmartMin,shift=(target-base)/rkSmartMin,trial={...e,kitchenLive:{...e.kitchenLive,shift}},after=rkSmartPlan(trial,{planning});
+ let moved=(after.effectiveMeal-before.effectiveMeal)/rkSmartMin;
+ let blocked=after.rows.some(r=>r.blocked&&!r.done&&!before.rows.some(b=>b.key===r.key&&b.blocked&&!b.done));
+ return {before,after,target,shift,moved,blocked,exact:Math.abs(after.effectiveMeal-target)<1000}
+}
+klShift=async function(id){
+ let e=rxEvent(id);if(!e)return;let before=rkSmartPlan(e,{planning:!rkSmartLiveMode(e)});if(!Number.isFinite(before.effectiveMeal)){mlmrToast('Set a feast time before shifting the schedule.');return}
+ let q=await lifeForm('Shift remaining schedule',[['delta','Minutes earlier (negative) or later (positive) · current feast '+rkSmartTime(before.effectiveMeal),'','number']]);if(!q)return;
+ let n=Number(q.delta);if(q.delta===''||!Number.isInteger(n)||Math.abs(n)>1440||!n){mlmrToast('Enter a nonzero whole number from -1440 to 1440.');return}
+ let v=rkSmartShiftPreview(e,n);if(!v){mlmrToast('Set a valid feast time first.');return}
+ if(v.blocked){mlmrToast('That change would create a new appliance conflict. Schedule unchanged.');return}
+ if(!v.moved||Math.sign(v.moved)!==Math.sign(n)){mlmrToast('Cannot move the feast '+(n<0?'earlier':'later')+' while recorded oven times or active timers constrain it. Edit the actual time if it was logged incorrectly. No change saved.');return}
+ if(!v.exact&&!confirm('Requested '+rkSmartTime(v.target)+', but the earliest feasible schedule is '+rkSmartTime(v.after.effectiveMeal)+'. Apply this available shift instead?'))return;
+ // Store the time actually achieved, not an unreachable target. Existing actuals/timers are never moved.
+ klState(e).shift=(v.after.effectiveMeal-rkSmartLocal(e.date,e.mealTime||e.time||''))/rkSmartMin;gradSave();klTick(true);
+ let final=rkSmartPlan(e,{planning:!rkSmartLiveMode(e)});mlmrToast('Feast '+rkSmartTime(before.effectiveMeal)+' → '+rkSmartTime(final.effectiveMeal)+' · actual times preserved.');
+};
 function rkSmartCapture(e,i){let j=rkSmartInfo(e,e.dishes[i],i);if(!j||rkSmartActive(j,e))return;let p=rkPlan(e);if(p.plans[i])j.k.smartLock=rkSmartSnapshot(e,j,p.plans[i],p.rows.filter(r=>r.i===i))}
 const rkSmartOldAction=klAction;
 klAction=function(id,key,action,minutes){let e=rxEvent(id),i=e?.dishes?.findIndex((d,n)=>key.startsWith((d.kitchen?.id||n)+':'));if(action==='start'&&i>=0){let p=rkPlan(e);if(key.endsWith(':reheat')&&p.plans[i]?.assumed){mlmrToast('Confirm the proposed microwave in Kitchen settings before starting reheating.');return}if(!p.plans[i]||p.plans[i].blocked||(key.endsWith(':reheat')&&!p.plans[i].reheat)){mlmrToast('Resolve this dish’s schedule before starting a timer.');return}rkSmartCapture(e,i)}rkSmartOldAction(id,key,action,minutes)};
-klDone=function(id,i,step,checked){let e=rxEvent(id),k=e?.dishes?.[i]?.kitchen;if(!k)return;if(checked&&step!=='prep'&&step!=='ahead'&&step!=='ready'){let p=rkPlan(e);if(!p.plans[i]||p.plans[i].blocked||p.rows.some(r=>r.i===i&&r.step===step&&r.blocked)){mlmrToast('Resolve the schedule before marking this step completed.');return}rkSmartCapture(e,i)}let s=klState(e),key=(k.id||i)+':'+step;if(checked)s.actual[key]=Date.now();else delete s.actual[key];(k.done||={})[step]=!!checked;let j=rkSmartInfo(e,e.dishes[i],i);if(j&&!rkSmartHasStarted(j,e))delete k.smartLock;gradSave();klTick(true)};
+klDone=function(id,i,step,checked){let e=rxEvent(id),k=e?.dishes?.[i]?.kitchen;if(!k)return;if(checked&&step!=='prep'&&step!=='ahead'&&step!=='ready'){let p=rkPlan(e);if(!p.plans[i]||p.plans[i].blocked||p.rows.some(r=>r.i===i&&r.step===step&&r.blocked)){mlmrToast('Resolve the schedule before marking this step completed.');return}rkSmartCapture(e,i)}let s=klState(e),key=(k.id||i)+':'+step;if(checked){let t=s.timers[key],start=['cook','hold','rest','reheat'].includes(step)?t?.started:null;let actual=s.actual[key]||start||Date.now();s.actual[key]=actual;rkSmartFinishPriorTimers(s,k.id||i,step,actual)}else delete s.actual[key];(k.done||={})[step]=!!checked;let j=rkSmartInfo(e,e.dishes[i],i);if(j&&!rkSmartHasStarted(j,e))delete k.smartLock;gradSave();klTick(true)};
 rkDone=klDone;
 klMode=function(id){let e=rxEvent(id);if(!e)return;klState(e).manual=!rkSmartLiveMode(e);gradSave();klTick(true)};
 function rkSmartInputDateTime(t){if(!t)return '';let d=new Date(t);return iso(d)+'T'+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')}
+function rkSmartFinishPriorTimers(s,id,step,at){
+ let prior=step==='hold'?['cook']:step==='check'||step==='rest'?['cook','hold']:step==='reheatCheck'?['reheat']:step==='serve'?['rest']:[];
+ for(let name of prior){let t=s.timers[id+':'+name];if(t&&!t.completed&&t.started<=at){t.completed=at;delete t.end;delete t.remaining}}
+}
+function rkSmartSetActual(s,id,step,at){
+ let key=id+':'+step,t=s.timers[key];s.actual[key]=at;
+ if(t&&['cook','hold','rest','reheat'].includes(step)&&Number.isFinite(t.started)&&t.started!==at){let elapsed=at-t.started;t.started=at;if(Number.isFinite(t.end))t.end+=elapsed;if(t.completed&&t.completed<at)t.completed=at;}
+ rkSmartFinishPriorTimers(s,id,step,at)
+}
+function rkSmartTimeOrder(j,e,updates){
+ let actual=step=>Object.hasOwn(updates,step)?updates[step]:rkSmartActual(e,j,step);
+ let groups=[['heat','cook','hold','check'],['check','cool','reheatHeat','reheat','reheatCheck','serve'],['check','rest','serve']];
+ for(let group of groups){let vals=group.map(actual).filter(x=>x!=null);if(vals.some((v,n)=>n>0&&v<vals[n-1]))return false}
+ return true
+}
+async function rkSmartEditActual(id,i,step){
+ let e=rxEvent(id),j=e&&rkSmartInfo(e,e.dishes[i],i);if(!j||!j.k.done?.[step])return;
+ let p=rkSmartPlan(e),r=p.rows.find(x=>x.i===i&&x.step===step),s=klState(e);if(!r)return;
+ let prior=rkSmartActual(e,j,step)||s.timers[j.id+':'+step]?.started||r.t;
+ let q=await lifeForm('Edit actual time · '+j.name,[['actual','When this step actually happened · '+r.label,rkSmartInputDateTime(prior),'datetime-local']]);if(!q)return;
+ let at=q.actual?new Date(q.actual).getTime():NaN;if(!Number.isFinite(at)||at>Date.now()+60000){mlmrToast('Enter the actual time in the past.');return}
+ if(!rkSmartTimeOrder(j,e,{[step]:at})){mlmrToast('This conflicts with another recorded step. Correct those times too (use Log actual oven times for the main roast).');return}
+ if(rkSmartInputDateTime(prior)===q.actual)return;
+ rkSmartCapture(e,i);rkSmartSetActual(s,j.id,step,at);gradSave();klTick(true);mlmrToast('Actual time corrected · remaining schedule recalculated.');
+}
 async function rkSmartLogRoast(id,i){
  let e=rxEvent(id),j=e&&rkSmartInfo(e,e.dishes[i],i);if(!j||!j.hold)return;
  let s=klState(e),old=rkSmartPlan(e),p=old.plans[i],now=Date.now(),val=step=>rkSmartInputDateTime(rkSmartActual(e,j,step)||s.timers[j.id+':'+step]?.started);
@@ -6569,9 +6621,9 @@ async function rkSmartLogRoast(id,i){
  let set=entries.filter(x=>x[1]!=null);
  if(!set.length||set.some((x,n)=>!Number.isFinite(x[1])||x[1]>Date.now()+60000||(n&&x[1]<set[n-1][1]))){mlmrToast('Enter actual past times in chronological order.');return}
  if(entries.some(([step,t])=>!t&&rkSmartActual(e,j,step))){mlmrToast('Keep previously recorded actual times; blank fields are for steps not yet started.');return}
- if(j.k.done?.check||j.k.done?.serve){mlmrToast('This roast has already been marked finished. Preserve the completed history.');return}
+ if(!rkSmartTimeOrder(j,e,Object.fromEntries(set))){mlmrToast('Those times conflict with recorded doneness or resting times. Correct the later step first.');return}
  if(!rkSmartActive(j,e)){let fallback={cook:rkSmartSlot(j,j.app,j.serve-j.rest*rkSmartMin),mode:'fresh'};let src=p&&!p.blocked?p:fallback;j.k.smartLock=rkSmartSnapshot(e,j,src,rkSmartRows(j,src,e))}
- for(let [step,t] of set){let key=j.id+':'+step;s.actual[key]=t;(j.k.done||={})[step]=true;let timer=s.timers[key];if(timer&&timer.started!==t&&!timer.completed){delete s.timers[key]}}
+ for(let [step,t] of set){let prior=rkSmartActual(e,j,step);if(!prior||rkSmartInputDateTime(prior)!==q[step])rkSmartSetActual(s,j.id,step,t);(j.k.done||={})[step]=true;}
  gradSave();klTick(true);mlmrToast('Actual oven times saved · remaining schedule recalculated.');
 }
 function rkSmartEsc(v){return rxE(String(v??''))}
@@ -6579,13 +6631,14 @@ function rkSmartButton(label,action){return '<button class="btn secondary" oncli
 function rkSmartArgs(id){return JSON.stringify(id)}
 function rkSmartTime(t){return new Date(t).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})}
 function rkSmartDayLabel(t){return new Date(t).toLocaleDateString('en-US',{weekday:'long',month:'short',day:'numeric'})}
-function rkSmartChecklist(e,p,planning=false){let last='',id=rkSmartArgs(e.id);return p.rows.map(r=>{let date=rkSmartDate(r.t),heading=date!==last?'<h4 class="sk-day">'+rkSmartEsc(rkSmartDayLabel(r.t))+'</h4>':'';last=date;return heading+'<div class="rk-step sk-step"><label><input type="checkbox" '+(r.done?'checked':'')+(r.blocked&&!r.done?' disabled':'')+' onchange="'+rkSmartEsc('klDone('+id+','+r.i+','+JSON.stringify(r.step)+',this.checked)')+'"><span><b>'+rkSmartEsc(rkSmartTime(r.t))+'</b> · '+rkSmartEsc(r.name)+'<small>'+rkSmartEsc(r.label+(r.person?' · '+r.person:''))+'</small>'+((r.step==='prep'&&r.done)?'<small>'+rkSmartEsc(planning?(r.actualT?'Actual completion: '+rkSmartDayLabel(r.actualT)+' '+rkSmartTime(r.actualT):'Previously completed'):'Planned prep start: '+rkSmartDayLabel(r.plannedT)+' '+rkSmartTime(r.plannedT)+(r.actualT?' · Completed '+rkSmartTime(r.actualT):''))+'</small>':'')+'</span></label></div>'}).join('')}
+function rkSmartChecklist(e,p,planning=false){let last='',id=rkSmartArgs(e.id);return p.rows.map(r=>{let date=rkSmartDate(r.t),heading=date!==last?'<h4 class="sk-day">'+rkSmartEsc(rkSmartDayLabel(r.t))+'</h4>':'';last=date;return heading+'<div class="rk-step sk-step"><label><input type="checkbox" '+(r.done?'checked':'')+(r.blocked&&!r.done?' disabled':'')+' onchange="'+rkSmartEsc('klDone('+id+','+r.i+','+JSON.stringify(r.step)+',this.checked)')+'"><span><b>'+rkSmartEsc(rkSmartTime(r.t))+'</b> · '+rkSmartEsc(r.name)+'<small>'+rkSmartEsc(r.label+(r.person?' · '+r.person:''))+'</small>'+((r.step==='prep'&&r.done)?'<small>'+rkSmartEsc(planning?(r.actualT?'Actual completion: '+rkSmartDayLabel(r.actualT)+' '+rkSmartTime(r.actualT):'Previously completed'):'Planned prep start: '+rkSmartDayLabel(r.plannedT)+' '+rkSmartTime(r.plannedT)+(r.actualT?' · Completed '+rkSmartTime(r.actualT):''))+'</small>':'')+'</span></label>'+(!planning&&r.done?'<div class="sk-time-edit">'+rkSmartButton('Edit actual time','rkSmartEditActual('+id+','+r.i+','+JSON.stringify(r.step)+')')+'</div>':'')+'</div>'}).join('')}
 function rkSmartTimerCards(e,p){let s=e.kitchenLive||{},id=rkSmartArgs(e.id),now=Date.now();return Object.entries(p.plans).flatMap(([i,v])=>{let j=rkSmartInfo(e,e.dishes[i],+i);if(!j||v.blocked)return [];let phases=[['cook',v.mode==='split'?Math.round((v.cook.end-v.cook.cookStart)/rkSmartMin):j.cook],['hold',j.hold],['rest',j.rest],...(v.reheat?[['reheat',Math.round((v.reheat.end-v.reheat.cookStart)/rkSmartMin)]]:[])];return phases.filter(x=>x[1]>0).map(([phase,min])=>{let key=j.id+':'+phase,t=s.timers?.[key],call='klAction('+id+','+JSON.stringify(key)+',';return '<div class="sk-timer"><strong>'+rkSmartEsc(j.name+' · '+(v.mode==='split'&&phase==='cook'?'first roast':v.mode==='split'&&phase==='reheat'?'final roast':phase))+'</strong><p>'+rkSmartEsc(t?.completed?'Timer complete — verify actual doneness':t?.end?klClock(t.end-now)+(t.end<=now?' · Time up':''):t?.remaining!=null?'Paused · '+klClock(t.remaining):min+' min')+'</p><div class="rk-actions">'+(!t||t.completed?rkSmartButton('Start',call+'"start",'+min+')'):t.end?rkSmartButton('Pause',call+'"pause")'):rkSmartButton('Resume',call+'"resume")'))+(t&&!t.completed?rkSmartButton('Complete timer',call+'"complete")'):'')+'</div></div>'})}).join('')}
 klMarkup=function(e){let s=e.kitchenLive||{},now=Date.now(),id=rkSmartArgs(e.id),live=rkSmartLiveMode(e),p=rkPlan(e,{planning:!live}),end=p.effectiveMeal,next=p.rows.find(r=>!r.done&&!r.blocked),resolved=Object.values(p.plans).filter(v=>['ahead','early','alternate','split'].includes(v.mode)).length;
  let split=p.slots.slice().sort((a,b)=>a.start-b.start),resources=[...new Set(split.map(x=>x.appliance).filter(x=>x!=='None'))];
  let provisional=Object.values(p.plans).some(v=>v.assumed);
  return '<h3 class="sk-heading">'+(live?'Live Kitchen Mode':'Smart Kitchen Schedule')+'</h3><div class="sk-summary"><div><small>Feast time</small><strong>'+rkSmartEsc(Number.isFinite(end)?rkTime(end):'Not set')+'</strong></div><div><small>Flexible dishes rearranged</small><strong>'+resolved+'</strong></div></div><div class="rk-actions">'+rkSmartButton(live?'Planning mode':'Live mode','klMode('+id+')')+rkSmartButton('Shift remaining schedule','klShift('+id+')')+'</div>'+
- (live?(e.dishes||[]).map((d,i)=>d.kitchen?.enabled&&Number(d.kitchen?.hold)>0&&!d.kitchen?.done?.check&&!d.kitchen?.done?.serve?'<div class="sk-notes"><strong>'+rkSmartEsc(d.name)+'</strong><p>Running late or already started? Enter the real oven times to update the remaining meal automatically.</p>'+rkSmartButton('Log actual oven times','rkSmartLogRoast('+id+','+i+')')+'</div>':'').join(''):'')+
+ (live?'<p class="sk-safety">Shift changes the requested feast time, not recorded oven times or running timers. To correct a late checkmark, use Edit actual time.</p>':'')+
+ (live?(e.dishes||[]).map((d,i)=>d.kitchen?.enabled&&Number(d.kitchen?.hold)>0?'<div class="sk-notes"><strong>'+rkSmartEsc(d.name)+'</strong><p>Running late or already started? Enter the real oven times to update the remaining meal automatically.</p>'+rkSmartButton('Log actual oven times','rkSmartLogRoast('+id+','+i+')')+'</div>':'').join(''):'')+
  (p.conflicts.length?'<div class="sk-alert"><strong>⚠ '+p.conflicts.length+' unresolved scheduling '+(p.conflicts.length===1?'issue':'issues')+'</strong>'+p.conflicts.map(x=>'<p>'+rkSmartEsc(x)+'</p>').join('')+'</div>':p.rows.length?(provisional?'<div class="sk-alert"><strong>Proposed conflict-free timing</strong><p>Confirm the suggested reheating appliance before relying on this plan.</p></div>':'<div class="sk-success">✓ No overlapping reserved appliance blocks'+(p.missing.length?' among dishes with timing':'')+'.</div>'):'')+
  (p.missing.length?'<div class="sk-alert"><strong>Timing still needed</strong>'+p.missing.map(x=>'<p>'+rkSmartEsc(x)+'</p>').join('')+'</div>':'')+
  (!live&&p.rows.some(r=>r.done)?'<p class="sk-safety">Planning uses current recipe estimates; checkmarks and actual completion history are preserved.</p>':'')+
