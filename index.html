@@ -415,9 +415,21 @@ async function wmEdit(id,store='',kind='shopping'){let x=nutritionRead(),i=x.gro
 async function wmComplete(id){let x=nutritionRead(),i=x.groceries.find(i=>i.id===id),d=debtRead(),q=await lifeForm('Record purchase / completion',[['name','Item',i?.name||''],['store','Store',i?.store||''],['date','Actual date',iso(new Date()),'date'],['cost','Actual cost',i?.kind==='errand'?0:i?.cost||'','number'],['cat','Category',i?.shopCategory||'Uncategorized','select',wmCats().map(c=>[c,c])],['method','Payment source','Checking','select',[['Checking','Checking'],['Cash','Cash'],['HSA','HSA'],['Gift card','Gift card / rewards'],...d.accounts.filter(a=>!a.closed).map(a=>['card:'+a.id,a.name])]],['link','Existing checking transaction (optional)','','select',[['','Create new if checking'],...wmRows(financeMonth).map(r=>[r.statusKey,r.title+' · '+fmMoney(r.amount)])]]]);if(!q||!q.name.trim()||!q.date||q.cost===''||!Number.isFinite(+q.cost)||+q.cost<0)return;let f=financeRead(),cost=+q.cost,key=q.link,method=q.method;if(key){let r=wmRows(financeMonth).find(r=>r.statusKey===key);if(!r||r.amount!==cost||method!=='Checking')return mlmrToast('Existing transaction must match amount and checking source.');f.occurrences[key]={...f.occurrences[key],spendCategory:q.cat};if(!financeWrite(f))return}else if(cost&&method==='Checking'){if(i?.sync){let matches=fmRows(q.date.slice(0,7)).filter(r=>r.id==='grocery-fin-'+i.id&&!r.skipped);if(matches.length)return mlmrToast('Existing scheduled charge found. Mark it paid and select it as the existing transaction.')}let eid='fin-shopping-'+Date.now();key=eid+'|'+q.date;f.entries.push({id:eid,type:'spending',title:q.store?q.store+' — '+q.name:q.name,amount:cost,date:q.date,frequency:'once',classification:'necessary',spendCategory:q.cat});f.statuses[key]=true;if(!financeWrite(f))return}else if(cost&&method.startsWith('card:')){let a=d.accounts.find(a=>'card:'+a.id===method);if(!a)return;if(await mlmrConfirm('Add '+fmMoney(cost)+' to '+a.name+' balance? Cancel if already included.')){a.balance=Number(a.balance||0)+cost;if(!debtWrite(d))return}method=a.name}x.shoppingHistory.push({id:'purchase-'+Date.now(),itemId:id||'',week:groceryWeek(q.date),date:q.date,due:i?wmNext(i):'',name:q.name,store:q.store,cost,category:q.cat,method,financeKey:key,kind:i?.kind||'shopping'});if(i)x.groceryChecks[i.id+'|'+groceryWeek(q.date)]=true;if(nutritionWrite(x))render()}
 
 function itemsAt(date,cat){let a=state.items.filter(x=>(!cat||x.category===cat)&&occurs(x,date)&&!itemHidden(x,date)&&!horseLegacyTask(x));if(!cat||cat==='pets')a.push(...horseTasksAt(date));if(!cat||cat==='finances')a.push(...psTasks(date),...debtTasks(date));return a.sort((a,b)=>(a.time||'99:99').localeCompare(b.time||'99:99'))}
-function scheduledAt(date){return itemsAt(date).filter(x=>!!x.time||(x.category!=='tasks'&&x.category!=='meals'&&x.category!=='finances'))}
+function scheduledAt(date){
+ const rows=itemsAt(date).filter(x=>!!x.time||(x.category!=='tasks'&&x.category!=='meals'&&x.category!=='finances'));
+ if(typeof calendarLinkedRows==='function')return calendarMerge(rows,date).sort((a,b)=>(a.time||'99:99').localeCompare(b.time||'99:99'));
+ return rows.sort((a,b)=>(a.time||'99:99').localeCompare(b.time||'99:99'));
+}
+function calendarIsLinked(it){return !!(it.socialCelebration||it.adventureTimeline||it.wellnessTimeline)}
+function calendarIsEvent(it){
+ if(calendarIsLinked(it)||it.time||it.magicBridge||['schedule','travel'].includes(it.category))return true;
+ if(['dates','doctors'].includes(it.familySection)||it.gradEventId||it.trainingCycleId||it.workoutImageId)return true;
+ if(it.category==='wellness')return !String(it.id).startsWith('wellness-')||it.familySection==='doctors';
+ if(it.workRecordId&&typeof workRead==='function')return workRead().some(w=>w.id===it.workRecordId&&w.type==='meetings');
+ return false;
+}
 function sectionItemsAt(date,cat){return cat==='schedule'?scheduledAt(date):itemsAt(date,cat)}
-function sectionListFor(date,cat){let a=sectionItemsAt(date,cat);return a.length?a.map(it=>row(it,date)).join(''):'<div class="empty">Nothing planned yet.</div>'}
+function sectionListFor(date,cat){let a=sectionItemsAt(date,cat);return a.length?a.map(it=>calendarIsLinked(it)?calendarLinkedRow(it):row(it,date)).join(''):'<div class="empty">Nothing planned yet.</div>'}
 
 function ensureRollover(){state.itemSkips=state.itemSkips||{};state.rolloverStart=state.rolloverStart||iso(new Date());save()}
 function itemSkipped(it,date){return !!(state.itemSkips||{})[checkKey(it,date)]}
@@ -499,9 +511,11 @@ function dashboardWeekOverview(){
  const days=dates.map(d=>{
   const seen=new Set(),entries=[];
   if(typeof ptoBanner==='function'&&ptoOff(d).length)entries.push({time:'',html:ptoBanner(d)});
-  for(const it of itemsAt(d)){
+  for(const it of (typeof calendarLinkedRows==='function'?calendarMerge(itemsAt(d),d):itemsAt(d))){
    if(it.category==='meals'||(it.category==='training'&&it.id.startsWith('baseline-crossfit-')))continue;
    const key='item:'+it.id;if(seen.has(key))continue;seen.add(key);
+   if(calendarIsLinked(it)){entries.push({time:it.time||'',html:calendarLinkedRow(it,true)});continue;}
+   if(it.magicBridge&&it.bridgeAdventure&&!it.bridgeKey){entries.push({time:it.time||'',html:bridgeRow(it,d)});continue;}
    const label=(it.familyMemberId?familyName(it.familyMemberId)+' · ':it.category==='pets'?petNames(it)+' · ':'')+it.title;
    const section=it.category==='schedule'?'dashboard':it.category;
    entries.push({time:it.time||'',html:`<div class="week-overview-entry"><input type="checkbox" aria-label="Complete ${escapeHtml(label)}" ${completed(it,d)?'checked':''} onchange="toggle('${it.id}','${d}')"><div class="body ${completed(it,d)?'done':''}">${escapeHtml(label)}<small>${escapeHtml(it.time||'Anytime')} · ${escapeHtml(SECTIONS.find(x=>x[0]===it.category)?.[2]||'General')}</small></div>${it.repeat!=='none'&&!it.horseRotation?`<button class="iconbtn" title="Remove only this date" onclick="hideItemDay('${it.id}','${d}')">Hide day</button>`:''}<button class="iconbtn" onclick="${it.horseRotation?`petActive='prince';petPane='horse-shared';horseViewedWeek='${weekStart(d)}';navigate('pets')`:it.category==='schedule'?`selected='${d}';openEditor('schedule','${it.id}')`:`navigate('${section}')`}">View ›</button></div>`});
@@ -531,17 +545,17 @@ function dashboard(){
  let dayOffset=Math.round((parse(selected)-parse('2026-10-26'))/86400000),cycle=((dayOffset%14)+14)%14;
  let custodyNote=cycle===0?'💙 Nicholas week begins after school':cycle===7?'💙 Nicholas week ends after school drop-off':cycle>0&&cycle<7?'💙 Nicholas is with you':'🌿 Non-custody week';
  let ordered=[...scheduledAt(selected)].sort((a,b)=>(a.time||'99:99').localeCompare(b.time||'99:99'));
- let timeline=ordered.filter(x=>x.time||x.magicBridge);
- let tomorrow=plus(selected,1),upcoming=scheduledAt(tomorrow).sort((a,b)=>(a.time||'99:99').localeCompare(b.time||'99:99')).slice(0,5);
+ let timeline=ordered.filter(calendarIsEvent);
+ let tomorrow=plus(selected,1),upcoming=scheduledAt(tomorrow).filter(calendarIsEvent).sort((a,b)=>(a.time||'99:99').localeCompare(b.time||'99:99')).slice(0,5);
  let mini=(cat,icon,label)=>{let a=itemsAt(selected,cat);let actions=cat==='training'?`<div class="dashboard-tile-actions"><button class="btn secondary" onclick="openEditor('training')">+ Add</button><button class="btn" onclick="openTrainingLog()">+ Log</button></div>`:`<button class="btn secondary" onclick="openEditor('${cat}')">+ Add</button>`;return `<section class="card dashboard-compact-tile"><div class="sectionline dashboard-tile-head"><h3>${icon} ${label}</h3><button class="iconbtn" onclick="navigate('${cat}')" aria-label="Open ${label}">›</button></div><div class="dashboard-tile-content">${a.length?a.slice(0,2).map(it=>`<div class="dashboard-training-entry"><span>${escapeHtml(it.title)}</span>${completed(it,selected)?'<span>✓</span>':''}</div>`).join(''):'<p class="muted">No sessions planned</p>'}${a.length>2?`<div class="muted dashboard-more">+${a.length-2} more sessions</div>`:''}</div>${actions}</section>`};
  return `<div class="heading"><div><button class="btn secondary" onclick="royalDayOpen()">📅 ${dateLabel(selected)} · Navigate</button><h2>Today's Dashboard</h2><p class="muted">${custodyNote} · Your day, your way.</p></div>${dateControls()}</div>
  <div class="cards dashboard">
  ${typeof cosmicDashboard==='function'?cosmicDashboard():''}
- <section class="card wide"><div class="sectionline" style="margin:0"><h3>🕒 ${selected===iso(new Date())?"Today's timeline":'Selected day timeline'}</h3><button class="iconbtn" onclick="document.getElementById('dashboardWeekOverview')?.scrollIntoView({behavior:'smooth',block:'center'});document.getElementById('dashboardWeekOverview').open=true">This week ›</button></div>${typeof ptoBanner==='function'?ptoBanner(selected):''}${timeline.length?timeline.map(it=>it.magicBridge&&it.bridgeAdventure?bridgeRow(it,selected):`<div class="item"><strong style="min-width:75px;font-size:12px;color:#246a79">${escapeHtml(it.time)}</strong><div class="body">${escapeHtml(it.title)}<div class="meta">${escapeHtml(SECTIONS.find(s=>s[0]===it.category)?.[2]||'')}</div></div><button class="iconbtn" onclick="openEditor('${it.category}','${it.id}')">✎</button></div>`).join(''):'<p class="muted">Your timeline is ready. Add timed activities to see them here.</p>'}<button class="btn secondary" onclick="openEditor('schedule')">+ Schedule something</button></section>
+ <section class="card wide"><div class="sectionline" style="margin:0"><h3>🕒 ${selected===iso(new Date())?"Today's timeline":'Selected day timeline'}</h3><button class="iconbtn" onclick="document.getElementById('dashboardWeekOverview')?.scrollIntoView({behavior:'smooth',block:'center'});document.getElementById('dashboardWeekOverview').open=true">This week ›</button></div>${typeof ptoBanner==='function'?ptoBanner(selected):''}${timeline.length?timeline.map(it=>calendarIsLinked(it)?calendarLinkedRow(it):it.magicBridge&&it.bridgeAdventure?bridgeRow(it,selected):`<div class="item"><strong style="min-width:75px;font-size:12px;color:#246a79">${escapeHtml(it.time||"Time not set")}</strong><div class="body">${escapeHtml(it.title)}<div class="meta">${escapeHtml(SECTIONS.find(s=>s[0]===it.category)?.[2]||'')}</div></div><button class="iconbtn" onclick="openEditor('${it.category}','${it.id}')">✎</button></div>`).join(''):'<p class="muted">No events scheduled for this date.</p>'}<button class="btn secondary" onclick="openEditor('schedule')">+ Schedule something</button></section>
  ${dashboardWeekOverview()}
  <section class="card wide"><div class="sectionline" style="margin:0"><h3>✅ ${selected===iso(new Date())?"Today's checklist":'Selected day checklist'}</h3><button class="iconbtn" onclick="navigate('tasks')">All tasks ›</button></div><div class="muted">${count} of ${total} completed</div><div class="progress"><div style="width:${pct}%"></div></div>${dashboardGroupedChecklist(selected,all,daily,assignedToday,householdToday)}${dashboardChecklistGroup('↪ Carried Over · Unfinished Items',[...carriedHousehold.map(x=>({done:false,html:householdCarryRow(x.house,x.origin)})),...carried.map(x=>({done:false,html:x.it?carryRow(x.it,x.origin):carriedRoutineRow(x.r,x.origin)}))])}<button class="btn secondary" onclick="addRoutine('daily')">+ Daily routine</button><button class="btn" onclick="openEditor('tasks')">+ Add task</button></section>
  ${mini('training','🏋️','Training')}${nutritionDashboardTile()}
- <section class="card wide"><div class="sectionline" style="margin:0"><h3>🌙 Tomorrow's preview</h3><button class="iconbtn" onclick="selected='${tomorrow}';render()">Open tomorrow ›</button></div>${upcoming.length?upcoming.map(it=>`<div class="item"><div class="body"><b>${it.familyMemberId?'<span class="family-name-tag">'+escapeHtml(familyName(it.familyMemberId))+'</span> · ':''}${escapeHtml(it.title)}</b><div class="meta">${escapeHtml(it.time||'Anytime')} · ${escapeHtml(SECTIONS.find(s=>s[0]===it.category)?.[2]||'')}</div></div></div>`).join(''):'<p class="muted">Nothing scheduled yet for tomorrow.</p>'}</section>
+ <section class="card wide"><div class="sectionline" style="margin:0"><h3>🌙 Tomorrow's preview</h3><button class="iconbtn" onclick="selected='${tomorrow}';render()">Open tomorrow ›</button></div>${upcoming.length?upcoming.map(it=>calendarIsLinked(it)?calendarLinkedRow(it):it.magicBridge&&it.bridgeAdventure?bridgeRow(it,tomorrow):`<div class="item"><div class="body"><b>${it.familyMemberId?'<span class="family-name-tag">'+escapeHtml(familyName(it.familyMemberId))+'</span> · ':''}${escapeHtml(it.title)}</b><div class="meta">${escapeHtml(it.time||'Anytime')} · ${escapeHtml(SECTIONS.find(s=>s[0]===it.category)?.[2]||'')}</div></div></div>`).join(''):'<p class="muted">Nothing scheduled yet for tomorrow.</p>'}</section>
  <section class="card wide"><h3>🩵 Your life, organized</h3><div class="cards life-dashboard-tiles">${SECTIONS.filter(x=>!['schedule','training','meals','tasks','words'].includes(x[0])).map(s=>`<button class="tile" onclick="navigate('${s[0]}')"><span class="emoji">${s[1]}</span><b>${s[2]}</b><small>View & edit →</small></button>`).join('')}</div></section>
  </div><div class="note">Everything is editable. Your entries are saved on this device; export a backup before changing browsers or devices. Unfinished checklist items carry forward until completed or skipped. Originals remain in history.</div>`;
 }
@@ -4815,6 +4829,30 @@ workSection=function(){let h=rxWorkBase();if(workArea)return h;let panel=`<secti
 let rxSocialOpen=false;const rxTravelBase=travelSection;
 function rxEvents(){return a33().celebrations||=[]}
 function rxEvent(id){return rxEvents().find(x=>x.id===id)}
+// Celebrations are a read-only view of their original Royal Social Society record.
+// No copies in state.items, no checklist completion or financial records.
+const rxTimelineTime=v=>typeof v==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(v)?v.slice(0,5):'';
+function rxTimelineRows(date){
+ const records=grad?.academic33?.celebrations;
+ if(!Array.isArray(records))return [];
+ const rows=[],seen=new Set();
+ for(const e of records){
+  if(!e||e.id==null||e.date!==date||typeof e.title!=='string'||!e.title.trim()||seen.has(e.id))continue;
+  seen.add(e.id);
+  rows.push({id:'social-celebration:'+e.id,celebrationId:e.id,socialCelebration:true,title:e.title,category:'travel',date:e.date,time:rxTimelineTime(e.time),endTime:rxTimelineTime(e.endTime),location:e.location||'',repeat:'none'});
+ }
+ return rows;
+}
+function rxTimelineClock(v){if(!v)return '';const [h,m]=v.split(':').map(Number);return (h%12||12)+':'+String(m).padStart(2,'0')+' '+(h>=12?'PM':'AM')}
+function rxTimelineRow(it,weekly=false){
+ const time=it.time?rxTimelineClock(it.time)+(it.endTime?' – '+rxTimelineClock(it.endTime):''):(it.endTime?'Ends '+rxTimelineClock(it.endTime)+' · Start time not set':'Time not set');
+ const label=[time,'Royal Social Society',it.location].filter(Boolean).join(' · '),arg=escapeHtml(JSON.stringify(it.celebrationId));
+ return `<div class="${weekly?'week-overview-entry':'item'} rx-celebration-timeline"><div class="body"><b>🥂 ${escapeHtml(it.title)}</b><div class="meta">${escapeHtml(label)}</div></div><button type="button" class="iconbtn" onclick="rxTimelineOpen(${arg})" aria-label="Open celebration ${escapeHtml(it.title)}">View ›</button></div>`;
+}
+function rxTimelineOpen(id){
+ if(!rxEvent(id))return mlmrToast('This celebration is no longer saved.');
+ view='travel';period='day';travelActive='';royalNavigate('social',id);
+}
 function rxSocialSave(){gradSave();render()}
 async function rxEventEdit(id,copy=false){let e=rxEvent(id)||{},q=await lifeForm(copy?'Repeat celebration':'Plan a celebration',[['title','Celebration name',e.title||''],['date','Date',copy?'':e.date||tcToday(),'date'],['time','Start time',e.time||'','time'],['endTime','End time',e.endTime||'','time'],['kind','Event type',e.kind||'Celebration','select',['Celebration','Birthday','Holiday','Dinner party','Graduation','Other'].map(x=>[x,x])],['location','Location',e.location||''],['address','Address',e.address||''],['host','Host',e.host||''],['rsvpDate','RSVP by',e.rsvpDate||'','date'],['rsvpContact','RSVP contact',e.rsvpContact||''],['dress','Dress code',e.dress||''],['instructions','Guest instructions',e.instructions||''],['theme','Theme',e.theme||'Royal','select',['Royal','Christmas','Birthday','Graduation','Garden','Custom'].map(x=>[x,x])],['budget','Budget ($)',e.budget||0,'number']]);if(!q?.title.trim()||!q.date)return;if(id&&!copy)Object.assign(e,q);else rxEvents().push({...q,id:tcUid(),vision:copy?e.vision||'':'',menu:copy?e.menu||'':'',dishes:copy?JSON.parse(JSON.stringify(e.dishes||[])):[],decor:copy?JSON.parse(JSON.stringify(e.decor||[])):[],guests:copy?(e.guests||[]).map(g=>({...g,status:'Awaiting response',members:rxMembers(g).map(m=>({...m,status:'Awaiting response'})),sent:''})):[],prep:copy?(e.prep||[]).map(t=>({...t,date:'',done:false,id:tcUid()})):[],purchases:[]});rxSocialSave()}
 function rxMembers(g){return Array.isArray(g.members)&&g.members.length?g.members:[{name:g.name,status:g.status||'Awaiting response'}]}
@@ -8112,5 +8150,81 @@ const aiBaseCandidates=adPayCheckingCandidates;adPayCheckingCandidates=function(
 const aiBaseHistEdit=adHistoricalEdit;adHistoricalEdit=function(id,eid){if(aiSchedule(aiGet(id,eid).x))return mlmrToast('Remove the schedule before editing historical payments.');return aiBaseHistEdit(id,eid)};
 const aiBaseCreditSpend=roCreditSpend;roCreditSpend=function(tripId='',experienceId=''){if(experienceId&&aiSchedule(aiGet(tripId,experienceId).x))return mlmrToast('Remove the schedule before applying another payment or credit.');return aiBaseCreditSpend(tripId,experienceId)};
 
+</script>
+<style>.rx-celebration-timeline .body{min-width:0;overflow-wrap:anywhere}.rx-celebration-timeline .iconbtn{flex:none}.rx-celebration-timeline .meta{white-space:normal}</style>
+<style>
+.calendar-linked-row .body{min-width:0;overflow-wrap:anywhere}
+.calendar-linked-row .iconbtn{flex:none;min-width:44px}
+.calendar-linked-row .meta{white-space:normal;line-height:1.4}
+.calendar-linked-row ul{margin:.35rem 0 0;padding-left:1.25rem;font-size:.9em;line-height:1.45}
+.calendar-linked-row li{margin:.2rem 0}
+</style>
+<script>
+// The calendar is a live, read-only projection of canonical dated records.
+// It never creates schedule, finance, or checklist records for an adventure.
+function adTimelineRows(date){
+ if(!adISO(date))return [];
+ const seen=new Set(),rows=[];
+ for(const t of Array.isArray(state.travelVault)?state.travelVault:[]){
+  if(!t||t.id==null||seen.has(t.id)||!String(t.destination||'').trim()||/^cancel(?:l)?ed$/i.test(t.status||''))continue;
+  const start=adISO(t.start)||adISO(t.end),end=adISO(t.end)||start;
+  const inRange=!!(start&&end&&start<=date&&date<=end);
+  const plans=adShownDays(t).filter(d=>d&&adISO(d.date)===date).map(d=>String(d.title||'').trim()).filter(Boolean);
+  const experiences=[];
+  for(const x of adItems(t).filter(adChosen)){
+   const begin=adISO(x.date),finish=adIsTravel(x)?adISO(x.travelEnd):'';
+   if(begin===date)experiences.push({title:x.title,status:x.status});
+   if(finish===date&&finish!==begin)experiences.push({title:adTravelCategoryHint(x.type)+' · '+x.title,status:x.status});
+  }
+  if(!inRange&&!plans.length&&!experiences.length)continue;
+  seen.add(t.id);
+  rows.push({id:'adventure-timeline:'+t.id,tripId:t.id,adventureTimeline:true,category:'travel',repeat:'none',date,time:'',title:t.destination,status:t.status||'Planning',day:inRange?Math.round((adStamp(date)-adStamp(start))/adDayMs)+1:null,total:inRange?Math.round((adStamp(end)-adStamp(start))/adDayMs)+1:null,plans:[...new Set(plans)],experiences});
+ }
+ return rows;
+}
+function wellnessTimelineRows(date){
+ const rows=[],seen=new Set(),records=Array.isArray(state.royalWellness)?state.royalWellness:[];
+ for(const a of records){
+  if(!a||a.kind!=='appointment'||a.id==null||a.date!==date||!String(a.title||'').trim()||seen.has(a.id)||/^cancel(?:l)?ed$/i.test(a.status||''))continue;
+  const provider=records.find(p=>p.kind==='provider'&&p.id===a.provider)?.title||'';
+  seen.add(a.id);
+  rows.push({id:'wellness-timeline:'+a.id,appointmentId:a.id,wellnessTimeline:true,category:'wellness',repeat:'none',date,time:rxTimelineTime(a.time),title:a.title,person:a.person||'',provider,location:a.location||'',status:a.status||'Scheduled'});
+ }
+ return rows;
+}
+function calendarLinkedRows(date){return [...rxTimelineRows(date),...adTimelineRows(date),...wellnessTimelineRows(date)]}
+function calendarMerge(rows,date){
+ // The appointment itself and its same-day reminder are one timeline entry.
+ // A separate dated reminder remains a task, including in the weekly overview.
+ const linked=calendarLinkedRows(date);
+ const appointments=new Set(linked.filter(x=>x.wellnessTimeline).map(x=>'wellness-'+x.appointmentId));
+ const cancelled=new Set((Array.isArray(state.royalWellness)?state.royalWellness:[]).filter(x=>x?.kind==='appointment'&&/^cancel(?:l)?ed$/i.test(x.status||'')).map(x=>'wellness-'+x.id));
+ const seen=new Set();
+ return [...rows.filter(x=>!appointments.has(x.id)&&!cancelled.has(x.id)),...linked].filter(x=>{if(seen.has(x.id))return false;seen.add(x.id);return true});
+}
+function calendarLinkedRow(it,weekly=false){
+ if(it.socialCelebration)return rxTimelineRow(it,weekly);
+ const arg=v=>escapeHtml(JSON.stringify(v)),e=escapeHtml,cls=(weekly?'week-overview-entry':'item')+' calendar-linked-row';
+ if(it.wellnessTimeline){
+  const label=[it.time?rxTimelineClock(it.time):'Time not set','Appointment',it.person,it.provider,it.location,it.status==='Completed'?'Completed':''].filter(Boolean).join(' · ');
+  return '<div class="'+cls+'"><div class="body"><b>🌿 '+e(it.title)+'</b><div class="meta">'+e(label)+'</div></div><button type="button" class="iconbtn" onclick="calendarOpenWellness('+arg(it.appointmentId)+')">View ›</button></div>';
+ }
+ const detail=it.day?'Day '+it.day+' of '+it.total:'Dated itinerary item';
+ const label=[detail,'Adventure',it.status].join(' · ');
+ const list=[...it.plans.filter(p=>!it.experiences.some(x=>x.title===p)).map(p=>'<li>'+e(p)+'</li>'),...it.experiences.map(x=>'<li>'+e(x.title)+' <span class="muted">· '+e(x.status)+'</span></li>')].join('');
+ return '<div class="'+cls+'"><div class="body"><b>🧳 '+e(it.title)+'</b><div class="meta">'+e(label)+'</div>'+(list?'<ul>'+list+'</ul>':'')+'</div><button type="button" class="iconbtn" onclick="calendarOpenAdventure('+arg(it.tripId)+','+arg(it.date)+')" aria-label="Open adventure '+e(it.title)+'">View ›</button></div>';
+}
+function calendarOpenAdventure(id,date){
+ if(!adFind(id))return mlmrToast('This adventure is no longer saved.');
+ travelGo(id);adHubGo('itinerary');
+ requestAnimationFrame(()=>{
+  const day=[...document.querySelectorAll('#adventure-hub [data-ad-date]')].find(x=>x.dataset.adDate===date);
+  if(day){day.open=true;day.style.scrollMarginTop=((document.getElementById('nav')?.getBoundingClientRect().height||0)+12)+'px';day.scrollIntoView({block:'start',behavior:'instant'});}
+ });
+}
+function calendarOpenWellness(id){
+ if(!royalWellRows().some(a=>a.id===id))return mlmrToast('This appointment is no longer saved.');
+ royalWellEdit('appointment',id);
+}
 </script>
 <script>render();</script></body></html>
