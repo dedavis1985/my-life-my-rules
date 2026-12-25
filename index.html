@@ -6332,165 +6332,207 @@ gwHtml=function(){let html=rrWalletBase.apply(this,arguments),doc=new DOMParser(
 <script id="smart-kitchen-scheduler">
 /* Royal Kitchen: conservative resource scheduling, explicit reheating choices,
    and immutable completed steps. All times are local wall-clock milliseconds. */
-const skMin=60000,skAppliances=['None','Oven 1','Oven 2','Stovetop','Air fryer','Slow cooker','Grill','Microwave','Other'];
-const skReheatAppliances=['Oven 1','Oven 2','Stovetop','Microwave','Air fryer'];
-const skPolicies=[['auto','Smart · use dish type'],['fixed','Fresh · fixed serving window'],['early','Flexible · finish up to 30 min early'],['makeahead','Flexible · cook earlier and reheat if needed'],['previous','Prefer cooking the previous day']];
-let skOpen=new Set();
-function skLocal(date,time){return new Date(date+'T'+time).getTime()}
-function skDate(t){return iso(new Date(t))}
-function skDay(date,n){let d=new Date(date+'T12:00');d.setDate(d.getDate()+n);return iso(d)}
-function skMinute(n,fallback=0,max=1440){return n===''||n==null||!Number.isFinite(+n)?fallback:Math.max(0,Math.min(max,Math.round(+n)))}
-function skSettings(e){let s=e.kitchenSmart||{};return {morning:s.morning||'06:00',previousEnd:s.previousEnd||'18:00',microwave:s.microwave||'suggest',oven2:s.oven2||'no'}}
-function skAutoPolicy(d,k){if(+k.hold>0)return 'fixed';if(/root vegetables|roasted vegetables|roasted (carrots|parsnips|potatoes)|mac(?:aroni)?\s*(?:n|and|&|’n’)?\s*cheese/i.test(d.name||''))return 'makeahead';if(/(?:hawaiian|dinner) rolls|smashed buttery peas/i.test(d.name||''))return 'early';return d.category==='Side'?'early':'fixed'}
-function skInfo(e,d,i){let k=d.kitchen;if(!k?.enabled)return null;let date=k.date||e.date,time=k.serve||e.mealTime||e.time,serve=skLocal(date,time)+(Number(e.kitchenLive?.shift)||0)*skMin;
- let mode=k.mode==='weight'?'weight':'fixed',cook=mode==='weight'?Math.round(rkNum(k.weight)*rkNum(k.rate)):skMinute(k.cook,0,10080);
- if(!date||!time||!Number.isFinite(serve)||!Number.isFinite(cook)||(mode==='weight'&&(!+k.weight||!+k.rate)))return null;
- let policy=k.smartPolicy&&k.smartPolicy!=='auto'?k.smartPolicy:skAutoPolicy(d,k),hold=skMinute(k.hold,0,10080);
- if(hold)policy='fixed';
- return {i,d,k,id:k.id||String(i),name:d.name,person:d.person||'',date:skDate(serve),serve,cook,hold,prep:skMinute(k.prep,0,10080),heat:skMinute(k.preheat,0,10080),rest:skMinute(k.rest,0,10080),app:k.appliance||'None',temp:k.temp||'',policy,settings:skSettings(e)};
+const rkSmartMin=60000,rkSmartAppliances=['None','Oven 1','Oven 2','Stovetop','Air fryer','Slow cooker','Grill','Microwave','Other'];
+const rkSmartReheatAppliances=['Oven 1','Oven 2','Stovetop','Microwave','Air fryer'];
+const rkSmartPolicies=[['auto','Smart · use dish type'],['fixed','Fresh · fixed serving window'],['early','Flexible · finish up to 30 min early'],['makeahead','Flexible · cook earlier and reheat if needed'],['previous','Prefer cooking the previous day']];
+let rkSmartOpen=new Set();
+function rkSmartLocal(date,time){return new Date(date+'T'+time).getTime()}
+function rkSmartDate(t){return iso(new Date(t))}
+function rkSmartDay(date,n){let d=new Date(date+'T12:00');d.setDate(d.getDate()+n);return iso(d)}
+function rkSmartMinute(n,fallback=0,max=1440){return n===''||n==null||!Number.isFinite(+n)?fallback:Math.max(0,Math.min(max,Math.round(+n)))}
+function rkSmartSettings(e){let s=e.kitchenSmart||{};return {morning:s.morning||'06:00',previousEnd:s.previousEnd||'18:00',microwave:s.microwave||'suggest',oven2:s.oven2||'no'}}
+function rkSmartAutoPolicy(d,k){if(+k.hold>0)return 'fixed';if(/root vegetables|roasted vegetables|roasted (carrots|parsnips|potatoes)|mac(?:aroni)?\s*(?:n|and|&|’n’)?\s*cheese/i.test(d.name||''))return 'makeahead';if(/(?:hawaiian|dinner) rolls|smashed buttery peas/i.test(d.name||''))return 'early';return d.category==='Side'?'early':'fixed'}
+function rkSmartSplitPrefs(d,k){
+ let auto=/^rosemary roasted root vegetables$/i.test(String(d.name||'').trim())||(/root vegetables/i.test(d.name||'')&&/roast for 30 minutes/i.test(d.recipe||'')&&/return to oven/i.test(d.recipe||''));
+ if(k.smartSplit==='off'||(!auto&&k.smartSplit!=='on')||+k.hold||k.mode==='weight'||!/^Oven /.test(k.appliance||'')||d.category!=='Side')return null;
+ let first=rkSmartMinute(k.smartFirstMinutes,30,240),finish=rkSmartMinute(k.smartFinishMinutes,10,120),heat=rkSmartMinute(k.smartFinishPreheat,rkSmartMinute(k.preheat,15,120),120);
+ return first>0&&finish>0?{first,finish,heat}:null
 }
-function skSlot(j,app,end,kind='cook',minutes=j.cook+j.hold,heat=j.heat,temp=j.temp){return {i:j.i,name:j.name,appliance:app,kind,temp,hold:kind==='cook'?j.hold:0,start:end-(minutes+heat)*skMin,cookStart:end-minutes*skMin,end}}
-function skOverlap(a,b){return a.appliance!=='None'&&a.appliance===b.appliance&&a.start<b.end&&b.start<a.end}
-function skGap(a,b){return a.appliance===b.appliance&&/^Oven /.test(a.appliance)&&(a.hold||b.hold||String(a.temp||'')!==String(b.temp||''))?5*skMin:0}
-function skBlock(slot,slots){return slots.filter(s=>{if(slot.appliance==='None'||slot.appliance!==s.appliance)return false;let gap=skGap(slot,s);return slot.start<s.end+gap&&s.start<slot.end+gap})}
-function skFind(j,app,latest,earliestStart,slots,kind='cook',minutes=j.cook+j.hold,heat=j.heat,temp=j.temp,minEnd=-Infinity){let end=latest;
- for(let n=0;n<=slots.length+2;n++){let slot=skSlot(j,app,end,kind,minutes,heat,temp);if(slot.start<earliestStart||slot.end<minEnd)return null;let blocked=skBlock(slot,slots);if(!blocked.length)return slot;end=Math.min(...blocked.map(b=>b.start-skGap(slot,b)));}return null}
-function skCookApps(j){let a=[j.app],alt=j.k.smartAlternate;if(!j.hold&&alt&&alt!=='None'&&alt!==j.app&&skAppliances.includes(alt)&&(!/^Oven /.test(j.app)||/^Oven /.test(alt)))a.push(alt);return a}
-function skReheatOptions(j){let k=j.k,s=j.settings,a=k.smartReheat||'auto';if(a==='same')a=j.app;
- if(a!=='auto')return skReheatAppliances.includes(a)?[{app:a,assumed:false}]:[];
- let out=[];if(s.microwave==='yes')out.push({app:'Microwave',assumed:false});if(skReheatAppliances.includes(j.app)&&!out.some(o=>o.app===j.app))out.push({app:j.app,assumed:false});if(s.oven2==='yes'&&!out.some(o=>o.app==='Oven 2'))out.push({app:'Oven 2',assumed:false});if(s.microwave==='suggest'&&!out.some(o=>o.app==='Microwave'))out.push({app:'Microwave',assumed:true});return out}
-function skReheatLengths(j,app){let oven=/^Oven/.test(app);return {minutes:Math.max(1,skMinute(j.k.smartReheatMinutes,app==='Microwave'?10:20,240)),heat:skMinute(j.k.smartReheatPreheat,oven?10:0,120),temp:oven?Math.max(325,skMinute(j.k.smartReheatTemp,350,550)):''}}
-function skReheat(j,slots,earliest=-Infinity){for(let o of skReheatOptions(j)){let n=skReheatLengths(j,o.app),latest=j.serve;let slot=skFind(j,o.app,latest-5*skMin,Math.max(earliest,latest-50*skMin),slots,'reheat',n.minutes,n.heat,n.temp,latest-20*skMin);if(slot)return {...o,slot}}return null}
-function skFreshCandidates(j,slots){let end=j.serve-j.rest*skMin,apps=skCookApps(j),out=[];
- for(let app of apps){let c=skSlot(j,app,end);if(!skBlock(c,slots).length)out.push({cook:c,mode:app===j.app?'fresh':'alternate',reason:app===j.app?'':'Alternate cooking appliance: '+app})}
- if(j.policy!=='fixed'&&j.rest<=30)for(let app of apps){let c=skFind(j,app,end,-Infinity,slots,'cook',j.cook+j.hold,j.heat,j.temp,j.serve-30*skMin);if(c&&c.end!==end)out.push({cook:c,mode:'early',reason:'Cook earlier · '+Math.round((j.serve-c.end)/skMin)+' min before serving'})}
+function rkSmartInfo(e,d,i){let k=d.kitchen;if(!k?.enabled)return null;let date=k.date||e.date,time=k.serve||e.mealTime||e.time,serve=rkSmartLocal(date,time)+(Number(e.kitchenLive?.shift)||0)*rkSmartMin;
+ let mode=k.mode==='weight'?'weight':'fixed',cook=mode==='weight'?Math.round(rkNum(k.weight)*rkNum(k.rate)):rkSmartMinute(k.cook,0,10080);
+ if(!date||!time||!Number.isFinite(serve)||!Number.isFinite(cook)||(mode==='weight'&&(!+k.weight||!+k.rate)))return null;
+ let policy=k.smartPolicy&&k.smartPolicy!=='auto'?k.smartPolicy:rkSmartAutoPolicy(d,k),hold=rkSmartMinute(k.hold,0,10080);
+ if(hold)policy='fixed';
+ return {i,d,k,id:k.id||String(i),name:d.name,person:d.person||'',date:rkSmartDate(serve),serve,cook,hold,prep:rkSmartMinute(k.prep,0,10080),heat:rkSmartMinute(k.preheat,0,10080),rest:rkSmartMinute(k.rest,0,10080),app:k.appliance||'None',temp:k.temp||'',policy,settings:rkSmartSettings(e),split:rkSmartSplitPrefs(d,k)};
+}
+function rkSmartSlot(j,app,end,kind='cook',minutes=j.cook+j.hold,heat=j.heat,temp=j.temp){return {i:j.i,name:j.name,appliance:app,kind,temp,hold:kind==='cook'?j.hold:0,start:end-(minutes+heat)*rkSmartMin,cookStart:end-minutes*rkSmartMin,end}}
+function rkSmartOverlap(a,b){return a.appliance!=='None'&&a.appliance===b.appliance&&a.start<b.end&&b.start<a.end}
+function rkSmartGap(a,b){return a.appliance===b.appliance&&/^Oven /.test(a.appliance)&&(a.hold||b.hold||String(a.temp||'')!==String(b.temp||''))?Math.max(0,5*rkSmartMin-Math.max(0,b.cookStart-b.start)):0}
+function rkSmartBlock(slot,slots){return slots.filter(s=>{if(slot.appliance==='None'||slot.appliance!==s.appliance)return false;return slot.start<s.end+rkSmartGap(s,slot)&&s.start<slot.end+rkSmartGap(slot,s)})}
+function rkSmartFind(j,app,latest,earliestStart,slots,kind='cook',minutes=j.cook+j.hold,heat=j.heat,temp=j.temp,minEnd=-Infinity){let end=latest;
+ for(let n=0;n<=slots.length+2;n++){let slot=rkSmartSlot(j,app,end,kind,minutes,heat,temp);if(slot.start<earliestStart||slot.end<minEnd)return null;let blocked=rkSmartBlock(slot,slots);if(!blocked.length)return slot;end=Math.min(...blocked.map(b=>b.start-rkSmartGap(slot,b)));}return null}
+function rkSmartFindForward(j,app,earliest,latest,slots,kind,minutes,heat,temp){
+ let start=earliest;
+ for(let n=0;n<=slots.length+2;n++){let s=rkSmartSlot(j,app,start+(minutes+heat)*rkSmartMin,kind,minutes,heat,temp);if(s.end>latest)return null;let blocks=rkSmartBlock(s,slots);if(!blocks.length)return s;start=Math.max(...blocks.map(b=>b.end+rkSmartGap(b,s)))}
+ return null
+}
+function rkSmartFinishSlot(j,c,slots,earliest){
+ let n=j.split,app=c.appliance,temp=c.temp,deadline=j.serve-j.rest*rkSmartMin;
+ if(!n)return null;
+ let endLimit=deadline+120*rkSmartMin,lower=Math.max(earliest,c.end+60*rkSmartMin);
+ // Find latest on-time finish, or the earliest real finish if the deadline cannot be met.
+ return rkSmartFind(j,app,deadline,lower,slots,'reheat',n.finish,n.heat,temp)||
+ rkSmartFindForward(j,app,Math.max(lower,deadline-(n.finish+n.heat)*rkSmartMin),endLimit,slots,'reheat',n.finish,n.heat,temp)
+}
+function rkSmartSplitCandidates(j,slots){
+ if(!j.split||j.policy==='fixed'||j.policy==='previous')return [];
+ let n=j.split,out=[],deadline=j.serve-j.rest*rkSmartMin,desired=rkSmartSlot(j,j.app,deadline,'cook',n.first+n.finish,j.heat,j.temp);
+ for(let app of rkSmartCookApps(j)){
+  let target={...desired,appliance:app},roasts=rkSmartBlock(target,slots).filter(s=>s.hold&&s.kind==='cook').sort((a,b)=>a.start-b.start);
+  if(!roasts.length)continue;
+  let before=roasts[0],after=roasts[roasts.length-1],lower=rkSmartLocal(j.date,j.settings.morning);
+  if(j.serve>Date.now())lower=Math.max(lower,Math.ceil(Date.now()/rkSmartMin)*rkSmartMin);
+  let firstPrototype=rkSmartSlot(j,app,before.start,'cook',n.first,j.heat,j.temp);
+  let c=rkSmartFind(j,app,before.start-rkSmartGap(firstPrototype,before),lower,slots,'cook',n.first,j.heat,j.temp);
+  if(!c||c.cookStart-j.prep*rkSmartMin<lower)continue;
+  let rePrototype=rkSmartSlot(j,app,after.end,'reheat',n.finish,n.heat,j.temp);
+  let r=rkSmartFinishSlot(j,c,[...slots,c],after.end+rkSmartGap(after,rePrototype));
+  if(r)out.push({cook:c,reheat:r,mode:'split',reason:'Latest first-stage oven start '+rkSmartTime(c.cookStart)+' (preheat '+rkSmartTime(c.start)+'); remove and refrigerate promptly before '+before.name+' preheats. Finish roasting after the exclusive oven block.'});
+ }
  return out
 }
-function skAheadCandidates(j,slots){if(j.rest>60)return [];let prev=skDay(j.date,-1),sameStart=skLocal(j.date,j.settings.morning),oldStart=skLocal(prev,j.settings.morning),oldEnd=skLocal(prev,j.settings.previousEnd),out=[];
+function rkSmartCookApps(j){let a=[j.app],alt=j.k.smartAlternate;if(!j.hold&&alt&&alt!=='None'&&alt!==j.app&&rkSmartAppliances.includes(alt)&&(!/^Oven /.test(j.app)||/^Oven /.test(alt)))a.push(alt);return a}
+function rkSmartReheatOptions(j){let k=j.k,s=j.settings,a=k.smartReheat||'auto';if(a==='same')a=j.app;
+ if(a!=='auto')return rkSmartReheatAppliances.includes(a)?[{app:a,assumed:false}]:[];
+ let out=[];if(s.microwave==='yes')out.push({app:'Microwave',assumed:false});if(rkSmartReheatAppliances.includes(j.app)&&!out.some(o=>o.app===j.app))out.push({app:j.app,assumed:false});if(s.oven2==='yes'&&!out.some(o=>o.app==='Oven 2'))out.push({app:'Oven 2',assumed:false});if(s.microwave==='suggest'&&!out.some(o=>o.app==='Microwave'))out.push({app:'Microwave',assumed:true});return out}
+function rkSmartReheatLengths(j,app){let oven=/^Oven/.test(app);return {minutes:Math.max(1,rkSmartMinute(j.k.smartReheatMinutes,app==='Microwave'?10:20,240)),heat:rkSmartMinute(j.k.smartReheatPreheat,oven?10:0,120),temp:oven?Math.max(325,rkSmartMinute(j.k.smartReheatTemp,350,550)):''}}
+function rkSmartReheat(j,slots,earliest=-Infinity){for(let o of rkSmartReheatOptions(j)){let n=rkSmartReheatLengths(j,o.app),latest=j.serve;let slot=rkSmartFind(j,o.app,latest-5*rkSmartMin,Math.max(earliest,latest-50*rkSmartMin),slots,'reheat',n.minutes,n.heat,n.temp,latest-20*rkSmartMin);if(slot)return {...o,slot}}return null}
+function rkSmartFreshCandidates(j,slots){let end=j.serve-j.rest*rkSmartMin,apps=rkSmartCookApps(j),out=[];
+ for(let app of apps){let c=rkSmartSlot(j,app,end);if(!rkSmartBlock(c,slots).length)out.push({cook:c,mode:app===j.app?'fresh':'alternate',reason:app===j.app?'':'Alternate cooking appliance: '+app})}
+ if(j.policy!=='fixed'&&j.rest<=30)for(let app of apps){let c=rkSmartFind(j,app,end,-Infinity,slots,'cook',j.cook+j.hold,j.heat,j.temp,j.serve-30*rkSmartMin);if(c&&c.end!==end)out.push({cook:c,mode:'early',reason:'Cook earlier · '+Math.round((j.serve-c.end)/rkSmartMin)+' min before serving'})}
+ return out
+}
+function rkSmartAheadCandidates(j,slots){if(j.rest>60)return [];let prev=rkSmartDay(j.date,-1),sameStart=rkSmartLocal(j.date,j.settings.morning),oldStart=rkSmartLocal(prev,j.settings.morning),oldEnd=rkSmartLocal(prev,j.settings.previousEnd),out=[];
  // Reserve reheating and the 5-minute final verification buffer before finding full cook.
- for(let o of skReheatOptions(j)){let n=skReheatLengths(j,o.app),re=skFind(j,o.app,j.serve-5*skMin,j.serve-50*skMin,slots,'reheat',n.minutes,n.heat,n.temp,j.serve-20*skMin);if(!re)continue;
- let cutoff=re.start-(60+j.rest)*skMin,windows=j.policy==='previous'?[[oldStart,Math.min(oldEnd,cutoff)],[sameStart,cutoff]]:[[sameStart,cutoff],[oldStart,Math.min(oldEnd,cutoff)]];
- for(let [lower,upper] of windows){if(j.serve>Date.now())lower=Math.max(lower,Math.ceil(Date.now()/skMin)*skMin);for(let app of skCookApps(j)){let c=skFind(j,app,upper,lower,[...slots,re]);if(c&&c.cookStart-j.prep*skMin>=lower)out.push({cook:c,reheat:re,mode:'ahead',assumed:o.assumed,reason:(skDate(c.start)===j.date?'Cook earlier on serving day':'Cook the previous day')+' · refrigerate · reheat in '+o.app})}}
+ for(let o of rkSmartReheatOptions(j)){let n=rkSmartReheatLengths(j,o.app),re=rkSmartFind(j,o.app,j.serve-5*rkSmartMin,j.serve-50*rkSmartMin,slots,'reheat',n.minutes,n.heat,n.temp,j.serve-20*rkSmartMin);if(!re)continue;
+ let cutoff=re.start-(60+j.rest)*rkSmartMin,windows=j.policy==='previous'?[[oldStart,Math.min(oldEnd,cutoff)],[sameStart,cutoff]]:[[sameStart,cutoff],[oldStart,Math.min(oldEnd,cutoff)]];
+ for(let [lower,upper] of windows){if(j.serve>Date.now())lower=Math.max(lower,Math.ceil(Date.now()/rkSmartMin)*rkSmartMin);for(let app of rkSmartCookApps(j)){let c=rkSmartFind(j,app,upper,lower,[...slots,re]);if(c&&c.cookStart-j.prep*rkSmartMin>=lower)out.push({cook:c,reheat:re,mode:'ahead',assumed:o.assumed,reason:(rkSmartDate(c.start)===j.date?'Cook earlier on serving day':'Cook the previous day')+' · refrigerate · reheat in '+o.app})}}
  }return out
 }
-function skCost(j,p){let previous=skDate(p.cook.start)!==j.date,mode=p.mode,base=mode==='fresh'?0:mode==='alternate'?2:mode==='early'?5+Math.floor((j.serve-p.cook.end)/skMin)/30:10+(previous?3:0);if(j.policy==='previous')base=mode==='ahead'&&previous?0:mode==='ahead'?4:8+base;if(p.assumed)base+=2;if(p.cook.appliance!==j.app)base+=.3;return base}
-function skCandidates(j,slots){let out=skFreshCandidates(j,slots);if(['makeahead','previous'].includes(j.policy))out.push(...skAheadCandidates(j,slots));return out.sort((a,b)=>skCost(j,a)-skCost(j,b))}
-function skSearch(jobs,base){let best={plans:{},score:-Infinity,slots:base},visits=0,limit=1800,exhausted=false;
+function rkSmartCost(j,p){if(p.mode==='split')return 1+Math.max(0,(p.reheat.end+j.rest*rkSmartMin-j.serve)/rkSmartMin)/60;let previous=rkSmartDate(p.cook.start)!==j.date,mode=p.mode,base=mode==='fresh'?0:mode==='alternate'?2:mode==='early'?5+Math.floor((j.serve-p.cook.end)/rkSmartMin)/30:10+(previous?3:0);if(j.policy==='previous')base=mode==='ahead'&&previous?0:mode==='ahead'?4:8+base;if(p.assumed)base+=2;if(p.cook.appliance!==j.app)base+=.3;return base}
+function rkSmartCandidates(j,slots){let out=rkSmartFreshCandidates(j,slots);out.push(...rkSmartSplitCandidates(j,slots));if(['makeahead','previous'].includes(j.policy))out.push(...rkSmartAheadCandidates(j,slots));return out.sort((a,b)=>rkSmartCost(j,a)-rkSmartCost(j,b))}
+function rkSmartSearch(jobs,base){let best={plans:{},score:-Infinity,slots:base},visits=0,limit=1800,exhausted=false;
  // Compare whole menus, rather than committing irrevocably to the first free window.
  // Exclusive residual-heat dishes are never sacrificed to fit several sides.
  function walk(i,slots,plans,score){if(++visits>limit){exhausted=true;return}if(i===jobs.length){if(score>best.score)best={plans:{...plans},score,slots:[...slots]};return}
  let j=jobs[i],weight=j.hold?100000:1000;
  if(score+jobs.slice(i).reduce((n,v)=>n+(v.hold?100000:1000),0)<best.score)return;
- for(let p of skCandidates(j,slots)){plans[j.i]=p;walk(i+1,[...slots,p.cook,...(p.reheat?[p.reheat]:[])],plans,score+weight-skCost(j,p));delete plans[j.i];if(exhausted)break}
+ for(let p of rkSmartCandidates(j,slots)){plans[j.i]=p;walk(i+1,[...slots,p.cook,...(p.reheat?[p.reheat]:[])],plans,score+weight-rkSmartCost(j,p));delete plans[j.i];if(exhausted)break}
  if(!exhausted)walk(i+1,slots,plans,score)
  }
  walk(0,base,{},0);return {...best,exhausted}
 }
-function skActive(j,e){let k=j.k,lock=k.smartLock;return lock?.eventId===e.id&&lock.cook?lock:null}
-function skActual(e,j,step){let n=Number(e.kitchenLive?.actual?.[j.id+':'+step]);return Number.isFinite(n)&&n>0?n:null}
-function skHasStarted(j,e){let done=j.k.done||{},t=e.kitchenLive?.timers||{};return ['heat','cook','hold','check','rest','cool','reheatHeat','reheat','reheatCheck','serve'].some(x=>done[x]||skActual(e,j,x)||t[j.id+':'+x]?.started)}
-function skActualSlot(j,e,old,kind){let s={...old,i:j.i,name:j.name},prefix=kind==='reheat'?'reheat':'cook',pre=kind==='reheat'?'reheatHeat':'heat',check=kind==='reheat'?'reheatCheck':'check',actual=skActual(e,j,prefix),heat=skActual(e,j,pre),holding=kind==='cook'?skActual(e,j,'hold'):null,done=skActual(e,j,check),timers=e.kitchenLive?.timers||{},timer=timers[j.id+':'+prefix],holdTimer=timers[j.id+':hold'];let start=actual||timer?.started;
+function rkSmartActive(j,e){let k=j.k,lock=k.smartLock;return lock?.eventId===e.id&&lock.cook?lock:null}
+function rkSmartActual(e,j,step){let n=Number(e.kitchenLive?.actual?.[j.id+':'+step]);return Number.isFinite(n)&&n>0?n:null}
+function rkSmartHasStarted(j,e){let done=j.k.done||{},t=e.kitchenLive?.timers||{};return ['heat','cook','hold','check','rest','cool','reheatHeat','reheat','reheatCheck','serve'].some(x=>done[x]||rkSmartActual(e,j,x)||t[j.id+':'+x]?.started)}
+function rkSmartActualSlot(j,e,old,kind){let s={...old,i:j.i,name:j.name},prefix=kind==='reheat'?'reheat':'cook',pre=kind==='reheat'?'reheatHeat':'heat',check=kind==='reheat'?'reheatCheck':'check',actual=rkSmartActual(e,j,prefix),heat=rkSmartActual(e,j,pre),holding=kind==='cook'?rkSmartActual(e,j,'hold'):null,done=rkSmartActual(e,j,check),timers=e.kitchenLive?.timers||{},timer=timers[j.id+':'+prefix],holdTimer=timers[j.id+':hold'];let start=actual||timer?.started;
  if(start){let diff=start-s.cookStart;s.cookStart=start;s.end+=diff;s.start=heat||Math.min(s.start+diff,start)}else if(heat){let diff=heat-s.start;s.start=heat;s.cookStart+=diff;s.end+=diff}
- if(holding&&kind==='cook')s.end=holding+j.hold*skMin;
- if(timer?.end&&!done)s.end=Math.max(s.end,timer.end+(kind==='cook'?j.hold*skMin:0));
+ if(holding&&kind==='cook')s.end=holding+j.hold*rkSmartMin;
+ if(timer?.end&&!done)s.end=Math.max(s.end,timer.end+(kind==='cook'?j.hold*rkSmartMin:0));
  if(kind==='cook'&&holdTimer?.end&&!done)s.end=Math.max(s.end,holdTimer.end);
  if(done)s.end=Math.max(s.cookStart,done);
  // A paused phase has no known end; reserve estimated remaining time and warn.
- if(!done&&(timer?.remaining!=null||kind==='cook'&&holdTimer?.remaining!=null))s.end=Math.max(s.end,Date.now()+Math.max(0,timer?.remaining||0,holdTimer?.remaining||0)+(kind==='cook'&&!holdTimer?.remaining?j.hold*skMin:0));
+ if(!done&&(timer?.remaining!=null||kind==='cook'&&holdTimer?.remaining!=null))s.end=Math.max(s.end,Date.now()+Math.max(0,timer?.remaining||0,holdTimer?.remaining||0)+(kind==='cook'&&!holdTimer?.remaining?j.hold*rkSmartMin:0));
  return s
 }
-function skRows(j,p,e){let k=j.k,c=p.cook,r=p.reheat,rows=[],done=k.done||{},old=skActive(j,e);
- let put=(step,t,label)=>{let actual=skActual(e,j,step),saved=old?.rows?.find(x=>x.step===step);if(done[step])t=actual||saved?.t||t;rows.push({key:j.id+':'+step,t,label,name:j.name,person:j.person,done:!!done[step],i:j.i,step})};
- if(j.prep)put('prep',c.cookStart-j.prep*skMin,'Prepare'+(/\broast\b/i.test(j.name)?' · keep raw meat refrigerated until needed':''));
+function rkSmartRows(j,p,e){let k=j.k,c=p.cook,r=p.reheat,rows=[],done=k.done||{},old=rkSmartActive(j,e),split=p.mode==='split';
+ let put=(step,t,label)=>{let actual=rkSmartActual(e,j,step),saved=old?.rows?.find(x=>x.step===step);if(done[step])t=actual||saved?.t||t;rows.push({key:j.id+':'+step,t,label,name:j.name,person:j.person,done:!!done[step],i:j.i,step})};
+ if(j.prep)put('prep',Math.min(c.start,c.cookStart-j.prep*rkSmartMin),'Prepare'+(/\broast\b/i.test(j.name)?' · keep raw meat refrigerated until needed':''));
  if(j.heat)put('heat',c.start,'Preheat '+c.appliance+(c.temp?' · '+c.temp+'°F':''));
- put('cook',c.cookStart,'Start cooking · '+j.cook+' min'+(c.appliance!=='None'?' · '+c.appliance:'')+(c.temp?' · '+c.temp+'°F':''));
- if(j.hold)put('hold',c.cookStart+j.cook*skMin,'Turn oven off / residual heat · '+j.hold+' min · keep door closed');
- put('check',c.end,/beef|prime rib/i.test(j.name)?'Verify roast reaches at least 145°F before removal from heat; rest at least 3 min':'Check doneness; finish as needed');
- if(r){if(j.rest)put('rest',c.end,'Rest / finish · '+j.rest+' min');put('cool',c.end+j.rest*skMin,'Refrigerate promptly in shallow containers at 40°F or below; do not leave out over 2 hours (1 hour above 90°F).');if(r.start<r.cookStart)put('reheatHeat',r.start,'Preheat '+r.appliance+' · '+r.temp+'°F for reheating');put('reheat',r.cookStart,'Reheat · '+r.appliance+' · '+Math.round((r.end-r.cookStart)/skMin)+' min estimate'+(p.assumed?' · confirm appliance available':'')+(r.appliance==='Microwave'?' · cover, stir/rotate and allow standing time':''));put('reheatCheck',r.end,'Verify reheated food reaches 165°F throughout; allow extra time as needed')}
+ put('cook',c.cookStart,(split?'First roast · ':'Start cooking · ')+(split?Math.round((c.end-c.cookStart)/rkSmartMin):j.cook)+' min'+(c.appliance!=='None'?' · '+c.appliance:'')+(c.temp?' · '+c.temp+'°F':''));
+ if(j.hold)put('hold',c.cookStart+j.cook*rkSmartMin,'Turn oven off / residual heat · '+j.hold+' min · keep door closed');
+ put('check',c.end,split?'Remove vegetables; verify fully cooked/tender, add rosemary and refrigerate promptly. If not cooked through, allow extra time.':/beef|prime rib/i.test(j.name)?'Verify roast reaches at least 145°F before removal from heat; rest at least 3 min':'Check doneness; finish as needed');
+ if(r){if(j.rest&&!split)put('rest',c.end,'Rest / finish · '+j.rest+' min');put('cool',c.end+(split?0:j.rest)*rkSmartMin,'Refrigerate promptly in shallow containers at 40°F or below; do not leave out over 2 hours (1 hour above 90°F).');if(r.start<r.cookStart)put('reheatHeat',r.start,'Preheat '+r.appliance+' · '+r.temp+'°F '+(split?'for final roast':'for reheating'));put('reheat',r.cookStart,(split?'Final roast · ':'Reheat · ')+r.appliance+' · '+Math.round((r.end-r.cookStart)/rkSmartMin)+' min estimate'+(p.assumed?' · confirm appliance available':'')+(r.appliance==='Microwave'?' · cover, stir/rotate and allow standing time':''));put('reheatCheck',r.end,'Verify reheated food reaches 165°F throughout; allow extra time as needed');if(split&&j.rest)put('rest',r.end,'Rest / finish · '+j.rest+' min')}
  else if(j.rest)put('rest',c.end,'Rest / carve · '+j.rest+' min');
- if(!r&&p.mode==='early')put('ready',c.end+j.rest*skMin,'If holding hot, keep at 140°F or above; serve at planned time');
- if(k.makeAhead)put('ahead',skLocal(skDay(j.date,-1),'12:00'),'Make ahead: '+k.makeAhead);
- put('serve',Math.max(j.serve,r?.end||c.end+j.rest*skMin),'Serve');
+ if(!r&&p.mode==='early')put('ready',c.end+j.rest*rkSmartMin,'If holding hot, keep at 140°F or above; serve at planned time');
+ if(k.makeAhead)put('ahead',rkSmartLocal(rkSmartDay(j.date,-1),'12:00'),'Make ahead: '+k.makeAhead);
+ put('serve',Math.max(j.serve,r?r.end+(split?j.rest*rkSmartMin:0):c.end+j.rest*rkSmartMin),'Serve');
  return rows
 }
-function skSnapshot(e,j,p,rows){return {eventId:e.id,eventDate:e.date,mode:p.mode,reason:p.reason||'',assumed:!!p.assumed,cook:{...p.cook},reheat:p.reheat?{...p.reheat}:null,rows:rows.map(x=>({...x}))}}
-function skPlan(e){let rows=[],slots=[],missing=[],conflicts=[],notes=[],plans={},jobs=[];
- for(let [i,d] of (e.dishes||[]).entries()){if(d.kitchen?.enabled===false)continue;if(!d.kitchen?.enabled){missing.push(d.name+' · set timing');continue}let j=skInfo(e,d,i);if(!j){missing.push(d.name+' · check serving date, time or weight');continue}jobs.push(j)}
+function rkSmartSnapshot(e,j,p,rows){return {eventId:e.id,eventDate:e.date,mode:p.mode,reason:p.reason||'',assumed:!!p.assumed,cook:{...p.cook},reheat:p.reheat?{...p.reheat}:null,rows:rows.map(x=>({...x}))}}
+function rkSmartPlan(e){let rows=[],slots=[],missing=[],conflicts=[],notes=[],plans={},jobs=[];
+ for(let [i,d] of (e.dishes||[]).entries()){if(d.kitchen?.enabled===false)continue;if(!d.kitchen?.enabled){missing.push(d.name+' · set timing');continue}let j=rkSmartInfo(e,d,i);if(!j){missing.push(d.name+' · check serving date, time or weight');continue}jobs.push(j)}
  // Existing in-progress blocks are reserved before all new placements.
- let locked=jobs.filter(j=>skHasStarted(j,e)),others=jobs.filter(j=>!locked.includes(j));let staged=[];
- for(let j of locked){let saved=skActive(j,e),fallback=skSlot(j,j.app,j.serve-j.rest*skMin),c=skActualSlot(j,e,saved?.cook||fallback,'cook'),r=saved?.reheat?{...saved.reheat}:null,mode=saved?.mode||'fresh',assumed=saved?.assumed||false;
-  for(let s of skBlock(c,slots))conflicts.push(j.name+' / '+s.name+' have overlapping started '+c.appliance+' blocks. Verify actual times.');
+ let locked=jobs.filter(j=>rkSmartHasStarted(j,e)),others=jobs.filter(j=>!locked.includes(j));let staged=[];
+ for(let j of locked){let saved=rkSmartActive(j,e),fallback=rkSmartSlot(j,j.app,j.serve-j.rest*rkSmartMin),c=rkSmartActualSlot(j,e,saved?.cook||fallback,'cook'),r=saved?.reheat?{...saved.reheat}:null,mode=saved?.mode||'fresh',assumed=saved?.assumed||false;
+  for(let s of rkSmartBlock(c,slots))conflicts.push(j.name+' / '+s.name+' have overlapping started '+c.appliance+' blocks. Verify actual times.');
   slots.push(c);let p={cook:c,reheat:null,mode,assumed,reason:'Cooking started · preserve actual appliance use'};plans[j.i]=p;staged.push({j,p,r,saved});
   if(Object.entries(e.kitchenLive?.timers||{}).some(([key,t])=>key.startsWith(j.id+':')&&t?.remaining!=null))notes.push(j.name+' · paused timer makes finish time uncertain.')
  }
  // Already-started reheating is also exclusive.
- for(let {j,p,r} of staged){if(r&&(j.k.done?.reheat||j.k.done?.reheatHeat||skActual(e,j,'reheat')||e.kitchenLive?.timers?.[j.id+':reheat']?.started)){p.reheat=skActualSlot(j,e,r,'reheat');for(let s of skBlock(p.reheat,slots))conflicts.push(j.name+' / '+s.name+' have overlapping started reheating blocks.');slots.push(p.reheat)}}
+ for(let {j,p,r} of staged){if(r&&(j.k.done?.reheat||j.k.done?.reheatHeat||rkSmartActual(e,j,'reheat')||e.kitchenLive?.timers?.[j.id+':reheat']?.started)){p.reheat=rkSmartActualSlot(j,e,r,'reheat');for(let s of rkSmartBlock(p.reheat,slots))conflicts.push(j.name+' / '+s.name+' have overlapping started reheating blocks.');slots.push(p.reheat)}}
  // Residual heat and fixed serving windows have top priority. Flexible courses follow,
  // sorting by serving deadline and duration so the largest jobs get first chance.
  others.sort((a,b)=>Number(b.hold>0)-Number(a.hold>0)||Number(b.policy==='fixed')-Number(a.policy==='fixed')||a.serve-b.serve||(b.cook+b.heat)-(a.cook+a.heat)||a.i-b.i);
- let placeGroup=group=>{let result=skSearch(group,slots);Object.assign(plans,result.plans);slots=result.slots;
- for(let j of group)if(!plans[j.i]){let want=skSlot(j,j.app,j.serve-j.rest*skMin),blocking=skBlock(want,slots).map(s=>s.name);conflicts.push(j.name+' · no verified cooking'+(['makeahead','previous'].includes(j.policy)?' and reheating':'')+' window'+(blocking.length?' on '+j.app+' (reserved by '+[...new Set(blocking)].join(', ')+')':'')+'. Edit timing, approve a suitable alternate appliance, or adjust serving time.')}
+ let placeGroup=group=>{let result=rkSmartSearch(group,slots);Object.assign(plans,result.plans);slots=result.slots;
+ for(let j of group)if(!plans[j.i]){let want=rkSmartSlot(j,j.app,j.serve-j.rest*rkSmartMin),blocking=rkSmartBlock(want,slots).map(s=>s.name);conflicts.push(j.name+' · no verified cooking'+(['makeahead','previous'].includes(j.policy)?' and reheating':'')+' window'+(blocking.length?' on '+j.app+' (reserved by '+[...new Set(blocking)].join(', ')+')':'')+'. Edit timing, approve a suitable alternate appliance, or adjust serving time.')}
  if(result.exhausted&&group.some(j=>!plans[j.i]))notes.push('The schedule search reached its limit. Try adjusting a dish’s flexibility or appliance choice.');};
  placeGroup(others.filter(j=>j.policy==='fixed'));
  // Reallocate unfinished reheating around the remaining reserved blocks.
- for(let {j,p,r,saved} of staged){if(r&&!p.reheat){let earliest=p.cook.end+j.rest*skMin+60*skMin;let re=skReheat(j,slots,earliest);if(re){p.reheat=re.slot;p.assumed=re.assumed;slots.push(re.slot)}else {conflicts.push(j.name+' · cooking has started, but no reheating window remains. Change the reheat appliance or meal time.');p.reheatPending=true}}
+ for(let {j,p,r,saved} of staged){if(r&&!p.reheat){let earliest=p.cook.end+j.rest*rkSmartMin+60*rkSmartMin;let re;
+ if(p.mode==='split'){let n=j.split||{first:Math.round((p.cook.end-p.cook.cookStart)/rkSmartMin),finish:Math.round((r.end-r.cookStart)/rkSmartMin),heat:Math.round((r.cookStart-r.start)/rkSmartMin)};let sj={...j,split:n},blocking=slots.filter(x=>x.hold&&x.appliance===p.cook.appliance&&x.start<j.serve&&x.end>p.cook.end);let lower=Math.max(p.cook.end+60*rkSmartMin,...blocking.map(x=>x.end+rkSmartGap(x,r)));let slot=rkSmartFinishSlot(sj,p.cook,slots,lower);if(slot)re={slot,assumed:false}}
+ else re=rkSmartReheat(j,slots,earliest);
+ if(re){p.reheat=re.slot;p.assumed=re.assumed;slots.push(re.slot)}else {conflicts.push(j.name+' · cooking has started, but no reheating window remains. Change the reheat appliance or meal time.');p.reheatPending=true}}
  }
  placeGroup(others.filter(j=>j.policy!=='fixed'));
- for(let j of jobs){let p=plans[j.i];if(!p){let fallback={cook:skSlot(j,j.app,j.serve-j.rest*skMin),mode:'fresh'};rows.push(...skRows(j,fallback,e).filter(r=>r.done));continue}
-  if(p.reason)notes.push(j.name+' · '+p.reason);
+ for(let j of jobs){let p=plans[j.i];if(!p){let fallback={cook:rkSmartSlot(j,j.app,j.serve-j.rest*rkSmartMin),mode:'fresh'};rows.push(...rkSmartRows(j,fallback,e).filter(r=>r.done));continue}
+  if(p.reason)notes.push(j.name+' · '+p.reason);if(p.mode==='split')notes.push(j.name+' · first roast until fully cooked, chill promptly, then finish with rosemary at '+(p.reheat?.temp||j.temp)+'°F. Confirm 165°F throughout after reheating; do not leave the vegetables on the counter during the roast.');
   if(p.assumed)notes.push(j.name+' · proposed microwave reheating. Confirm that it is available and suitable in Kitchen settings or Edit timing.');
-  if((p.reheat?.end||p.cook.end+j.rest*skMin)>j.serve)conflicts.push(j.name+' · estimated cooking, rest or reheating finishes after its serving time.');
-  if(!p.reheat&&!p.reheatPending&&(p.mode==='early'||skHasStarted(j,e))&&!j.k.done?.serve&&j.serve-(p.cook.end+j.rest*skMin)>30*skMin)conflicts.push(j.name+' · serving has been delayed. Confirm safe hot holding or chill and reheat; do not leave cooked food out.');
+  let ready=p.reheat?p.reheat.end+(p.mode==='split'?j.rest*rkSmartMin:0):p.cook.end+j.rest*rkSmartMin;
+  if(ready>j.serve)conflicts.push(j.name+' · earliest estimated ready time '+rkSmartTime(ready)+' ('+Math.ceil((ready-j.serve)/rkSmartMin)+' min after target). '+(p.mode==='split'?'Keep the roast’s oven reserved; adjust meal time or confirm an alternate oven.':'Adjust meal time or timing settings.'));
+  if(!p.reheat&&!p.reheatPending&&(p.mode==='early'||rkSmartHasStarted(j,e))&&!j.k.done?.serve&&j.serve-(p.cook.end+j.rest*rkSmartMin)>30*rkSmartMin)conflicts.push(j.name+' · serving has been delayed. Confirm safe hot holding or chill and reheat; do not leave cooked food out.');
   if(j.hold)notes.push(j.name+' · '+p.cook.appliance+' reserved continuously from preheat through residual heat; do not open the oven for another dish.');
-  let rs=skRows(j,p,e);if(p.reheatPending)rs=rs.filter(x=>x.step!=='serve');if(p.reheatPending&&!rs.some(x=>x.step==='cool'))rs.push({key:j.id+':cool',t:p.cook.end+j.rest*skMin,label:'Refrigerate promptly in shallow containers at 40°F or below; arrange safe reheating before serving.',name:j.name,person:j.person,done:!!j.k.done?.cool,i:j.i,step:'cool'});
+  let rs=rkSmartRows(j,p,e);if(p.reheatPending)rs=rs.filter(x=>x.step!=='serve');if(p.reheatPending&&!rs.some(x=>x.step==='cool'))rs.push({key:j.id+':cool',t:p.cook.end+(p.mode==='split'?0:j.rest)*rkSmartMin,label:'Refrigerate promptly in shallow containers at 40°F or below; arrange safe reheating before serving.',name:j.name,person:j.person,done:!!j.k.done?.cool,i:j.i,step:'cool'});
   rows.push(...rs);
  }
  return {rows:rows.sort((a,b)=>a.t-b.t||a.i-b.i),slots,plans,conflicts:[...new Set(conflicts)],missing,notes:[...new Set(notes)]};
 }
-rkPlan=skPlan;
+rkPlan=rkSmartPlan;
 klRows=function(e){return rkPlan(e).rows};
-async function skConfigure(id){let e=rxEvent(id),s=skSettings(e),q=await lifeForm('👩🏻‍🍳 Smart kitchen settings',[
+async function rkSmartConfigure(id){let e=rxEvent(id),s=rkSmartSettings(e),q=await lifeForm('👩🏻‍🍳 Smart kitchen settings',[
  ['morning','Earliest flexible make-ahead prep (either day)',s.morning,'time'],['previousEnd','Finish previous-day cooking by',s.previousEnd,'time'],['microwave','Microwave available for suitable cooked sides?',s.microwave,'select',[['suggest','Suggest microwave · confirm before using'],['yes','Yes — available and suitable'],['no','No — do not use']]],['oven2','Second oven available for reheating?',s.oven2,'select',[['no','No / not confirmed'],['yes','Yes — Oven 2 available']]]]);
- if(!q)return;if(!q.morning||!q.previousEnd||q.morning>=q.previousEnd){mlmrToast('Choose a morning start before the previous-day finish time.');return}e.kitchenSmart={...e.kitchenSmart,...q};skOpen.add(id);rxSocialSave()}
-rkEdit=async function(id,i){let e=rxEvent(id),d=e?.dishes?.[i],k=d?.kitchen||{};if(!d)return;let j=skInfo(e,d,i),started=j&&skHasStarted(j,e);
+ if(!q)return;if(!q.morning||!q.previousEnd||q.morning>=q.previousEnd){mlmrToast('Choose a morning start before the previous-day finish time.');return}e.kitchenSmart={...e.kitchenSmart,...q};rkSmartOpen.add(id);rxSocialSave()}
+rkEdit=async function(id,i){let e=rxEvent(id),d=e?.dishes?.[i],k=d?.kitchen||{};if(!d)return;let j=rkSmartInfo(e,d,i),started=j&&rkSmartHasStarted(j,e);
  let q=await lifeForm('👩🏻‍🍳 Cooking plan · '+d.name,[
  ['enabled','Include in kitchen schedule',k.enabled??true,'checkbox'],['date','Serving date (blank = event date)',k.date||'','date'],['serve','Serving time (blank = event meal time)',k.serve||'','time'],
  ['prep','Preparation minutes',k.prep??0,'number'],['preheat','Preheat minutes',k.preheat??0,'number'],['mode','Cooking calculation',k.mode||'fixed','select',[['fixed','Fixed minutes'],['weight','Minutes per pound']]],
  ['cook','Fixed cooking minutes',k.cook??0,'number'],['weight','Roast weight (lb, weight mode)',k.weight??'','number'],['rate','Minutes per pound',k.rate??5,'number'],['hold','Residual heat / oven-off minutes (exclusive)',k.hold??0,'number'],['rest','Rest, carving and buffer minutes',k.rest??0,'number'],['temp','Cooking temperature °F',k.temp??'','number'],
- ['appliance','Primary cooking appliance',k.appliance||'None','select',skAppliances.map(x=>[x,x])],['smartPolicy','Scheduling flexibility',k.smartPolicy||'auto','select',skPolicies],
- ['smartAlternate','Confirmed alternate for SAME cooking recipe (oven dishes: another oven)',k.smartAlternate||'','select',[['','None — only use primary'],...skAppliances.filter(x=>x!=='None').map(x=>[x,x])]],
- ['smartReheat','Reheating appliance (for cooked-and-chilled dishes)',k.smartReheat||'auto','select',[['auto','Smart · suggest microwave or confirmed oven'],['same','Same appliance'],...skReheatAppliances.map(x=>[x,x])]],
+ ['appliance','Primary cooking appliance',k.appliance||'None','select',rkSmartAppliances.map(x=>[x,x])],['smartPolicy','Scheduling flexibility',k.smartPolicy||'auto','select',rkSmartPolicies],
+ ['smartAlternate','Confirmed alternate for SAME cooking recipe (oven dishes: another oven)',k.smartAlternate||'','select',[['','None — only use primary'],...rkSmartAppliances.filter(x=>x!=='None').map(x=>[x,x])]],
+ ['smartSplit','Two-stage vegetable roasting',k.smartSplit||'auto','select',[['auto','Smart · recognize the root-vegetable recipe'],['on','Split vegetable roast around an exclusive oven block'],['off','Do not split this dish']]],
+ ['smartFirstMinutes','First vegetable roast minutes (blank = 30)',k.smartFirstMinutes??'','number'],['smartFinishMinutes','Final vegetable roast minutes (blank = 10)',k.smartFinishMinutes??'','number'],['smartFinishPreheat','Final preheat minutes (blank = normal preheat)',k.smartFinishPreheat??'','number'],
+ ['smartReheat','Reheating appliance (for cooked-and-chilled dishes)',k.smartReheat||'auto','select',[['auto','Smart · suggest microwave or confirmed oven'],['same','Same appliance'],...rkSmartReheatAppliances.map(x=>[x,x])]],
  ['smartReheatMinutes','Estimated reheating minutes (blank = 10 microwave / 20 other)',k.smartReheatMinutes??'','number'],['smartReheatPreheat','Reheat preheat minutes (blank = 10 oven / 0 other)',k.smartReheatPreheat??'','number'],['smartReheatTemp','Oven reheating temperature °F (blank = 350; min 325)',k.smartReheatTemp??'','number'],['makeAhead','Optional day-before instructions',k.makeAhead||'','textarea']]);
- if(!q)return;for(let key of ['prep','preheat','cook','weight','rate','hold','rest','temp','smartReheatMinutes','smartReheatPreheat','smartReheatTemp'])if(q[key]!==''&&(!Number.isFinite(+q[key])||+q[key]<0)){mlmrToast('Enter valid nonnegative timing values.');return}
+ if(!q)return;for(let key of ['prep','preheat','cook','weight','rate','hold','rest','temp','smartReheatMinutes','smartReheatPreheat','smartReheatTemp','smartFirstMinutes','smartFinishMinutes','smartFinishPreheat'])if(q[key]!==''&&(!Number.isFinite(+q[key])||+q[key]<0)){mlmrToast('Enter valid nonnegative timing values.');return}
  if(q.enabled&&q.mode==='weight'&&(!+q.weight||!+q.rate)){mlmrToast('Enter roast weight and minutes per pound.');return}if(q.smartReheatTemp&&+q.smartReheatTemp<325){mlmrToast('Use an oven reheating temperature of at least 325°F.');return}
- if(started){let defaults={enabled:true,prep:0,preheat:0,mode:'fixed',cook:0,weight:'',rate:5,hold:0,temp:'',appliance:'None',smartAlternate:'',smartPolicy:'auto'};for(let key of Object.keys(defaults))if(String(q[key]??defaults[key])!==String(k[key]??defaults[key])){mlmrToast('Cooking has started. Keep completed cooking settings intact; you can change serving and reheating settings.');return}}
- d.kitchen={...k,...q,id:k.id||tcUid(),done:k.done||{}};skOpen.add(id);rxSocialSave()
+ if(started){let defaults={enabled:true,prep:0,preheat:0,mode:'fixed',cook:0,weight:'',rate:5,hold:0,temp:'',appliance:'None',smartAlternate:'',smartPolicy:'auto',smartSplit:'auto',smartFirstMinutes:'',smartFinishMinutes:'',smartFinishPreheat:''};for(let key of Object.keys(defaults))if(String(q[key]??defaults[key])!==String(k[key]??defaults[key])){mlmrToast('Cooking has started. Keep completed cooking settings intact; you can change serving and reheating settings.');return}}
+ d.kitchen={...k,...q,id:k.id||tcUid(),done:k.done||{}};rkSmartOpen.add(id);rxSocialSave()
 };
-rkMeal=async function(id){let e=rxEvent(id),old=e.mealTime||e.time||'',q=await lifeForm('Feast serving time',[['mealTime','Meal time (blank = event start)',e.mealTime||'','time']]);if(!q)return;let next=q.mealTime||e.time||'';for(let d of e.dishes||[]){let k=d.kitchen;if(k?.serve===old&&(!k.date||k.date===e.date))k.serve=next}e.mealTime=q.mealTime;skOpen.add(id);rxSocialSave()};
-function skCapture(e,i){let j=skInfo(e,e.dishes[i],i);if(!j||skActive(j,e))return;let p=rkPlan(e);if(p.plans[i])j.k.smartLock=skSnapshot(e,j,p.plans[i],p.rows.filter(r=>r.i===i))}
-const skOldAction=klAction;
-klAction=function(id,key,action,minutes){let e=rxEvent(id),i=e?.dishes?.findIndex((d,n)=>key.startsWith((d.kitchen?.id||n)+':'));if(action==='start'&&i>=0){let p=rkPlan(e);if(key.endsWith(':reheat')&&p.plans[i]?.assumed){mlmrToast('Confirm the proposed microwave in Kitchen settings before starting reheating.');return}if(!p.plans[i]){mlmrToast('Resolve this dish’s schedule before starting a timer.');return}skCapture(e,i)}skOldAction(id,key,action,minutes)};
-klDone=function(id,i,step,checked){let e=rxEvent(id),k=e?.dishes?.[i]?.kitchen;if(!k)return;if(checked&&step!=='prep'&&step!=='ahead'&&step!=='ready'){let p=rkPlan(e);if(!p.plans[i]){mlmrToast('Resolve the schedule before marking this step completed.');return}skCapture(e,i)}let s=klState(e),key=(k.id||i)+':'+step;if(checked)s.actual[key]=Date.now();else delete s.actual[key];(k.done||={})[step]=!!checked;let j=skInfo(e,e.dishes[i],i);if(j&&!skHasStarted(j,e))delete k.smartLock;gradSave();klTick(true)};
+rkMeal=async function(id){let e=rxEvent(id),old=e.mealTime||e.time||'',q=await lifeForm('Feast serving time',[['mealTime','Meal time (blank = event start)',e.mealTime||'','time']]);if(!q)return;let next=q.mealTime||e.time||'';for(let d of e.dishes||[]){let k=d.kitchen;if(k?.serve===old&&(!k.date||k.date===e.date))k.serve=next}e.mealTime=q.mealTime;rkSmartOpen.add(id);rxSocialSave()};
+function rkSmartCapture(e,i){let j=rkSmartInfo(e,e.dishes[i],i);if(!j||rkSmartActive(j,e))return;let p=rkPlan(e);if(p.plans[i])j.k.smartLock=rkSmartSnapshot(e,j,p.plans[i],p.rows.filter(r=>r.i===i))}
+const rkSmartOldAction=klAction;
+klAction=function(id,key,action,minutes){let e=rxEvent(id),i=e?.dishes?.findIndex((d,n)=>key.startsWith((d.kitchen?.id||n)+':'));if(action==='start'&&i>=0){let p=rkPlan(e);if(key.endsWith(':reheat')&&p.plans[i]?.assumed){mlmrToast('Confirm the proposed microwave in Kitchen settings before starting reheating.');return}if(!p.plans[i]){mlmrToast('Resolve this dish’s schedule before starting a timer.');return}rkSmartCapture(e,i)}rkSmartOldAction(id,key,action,minutes)};
+klDone=function(id,i,step,checked){let e=rxEvent(id),k=e?.dishes?.[i]?.kitchen;if(!k)return;if(checked&&step!=='prep'&&step!=='ahead'&&step!=='ready'){let p=rkPlan(e);if(!p.plans[i]){mlmrToast('Resolve the schedule before marking this step completed.');return}rkSmartCapture(e,i)}let s=klState(e),key=(k.id||i)+':'+step;if(checked)s.actual[key]=Date.now();else delete s.actual[key];(k.done||={})[step]=!!checked;let j=rkSmartInfo(e,e.dishes[i],i);if(j&&!rkSmartHasStarted(j,e))delete k.smartLock;gradSave();klTick(true)};
 rkDone=klDone;
-function skEsc(v){return rxE(String(v??''))}
-function skButton(label,action){return '<button class="btn secondary" onclick="'+skEsc(action)+'">'+skEsc(label)+'</button>'}
-function skArgs(id){return JSON.stringify(id)}
-function skTime(t){return new Date(t).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})}
-function skDayLabel(t){return new Date(t).toLocaleDateString('en-US',{weekday:'long',month:'short',day:'numeric'})}
-function skChecklist(e,p){let last='',id=skArgs(e.id);return p.rows.map(r=>{let date=skDate(r.t),heading=date!==last?'<h4 class="sk-day">'+skEsc(skDayLabel(r.t))+'</h4>':'';last=date;return heading+'<div class="rk-step sk-step"><label><input type="checkbox" '+(r.done?'checked':'')+' onchange="'+skEsc('klDone('+id+','+r.i+','+JSON.stringify(r.step)+',this.checked)')+'"><span><b>'+skEsc(skTime(r.t))+'</b> · '+skEsc(r.name)+'<small>'+skEsc(r.label+(r.person?' · '+r.person:''))+'</small></span></label></div>'}).join('')}
-function skTimerCards(e,p){let s=e.kitchenLive||{},id=skArgs(e.id),now=Date.now();return Object.entries(p.plans).flatMap(([i,v])=>{let j=skInfo(e,e.dishes[i],+i);if(!j)return [];let phases=[['cook',j.cook],['hold',j.hold],['rest',j.rest],...(v.reheat?[['reheat',Math.round((v.reheat.end-v.reheat.cookStart)/skMin)]]:[])];return phases.filter(x=>x[1]>0).map(([phase,min])=>{let key=j.id+':'+phase,t=s.timers?.[key],call='klAction('+id+','+JSON.stringify(key)+',';return '<div class="sk-timer"><strong>'+skEsc(j.name+' · '+phase)+'</strong><p>'+skEsc(t?.completed?'Timer complete — verify actual doneness':t?.end?klClock(t.end-now)+(t.end<=now?' · Time up':''):t?.remaining!=null?'Paused · '+klClock(t.remaining):min+' min')+'</p><div class="rk-actions">'+(!t||t.completed?skButton('Start',call+'"start",'+min+')'):t.end?skButton('Pause',call+'"pause")'):skButton('Resume',call+'"resume")'))+(t&&!t.completed?skButton('Complete timer',call+'"complete")'):'')+'</div></div>'})}).join('')}
-klMarkup=function(e){let p=rkPlan(e),s=e.kitchenLive||{},now=Date.now(),id=skArgs(e.id),live=s.manual??(e.date===iso(new Date())),end=skLocal(e.date,e.mealTime||e.time||'')+(Number(s.shift)||0)*skMin,next=p.rows.find(r=>!r.done),resolved=Object.values(p.plans).filter(v=>['ahead','early','alternate'].includes(v.mode)).length;
+function rkSmartEsc(v){return rxE(String(v??''))}
+function rkSmartButton(label,action){return '<button class="btn secondary" onclick="'+rkSmartEsc(action)+'">'+rkSmartEsc(label)+'</button>'}
+function rkSmartArgs(id){return JSON.stringify(id)}
+function rkSmartTime(t){return new Date(t).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})}
+function rkSmartDayLabel(t){return new Date(t).toLocaleDateString('en-US',{weekday:'long',month:'short',day:'numeric'})}
+function rkSmartChecklist(e,p){let last='',id=rkSmartArgs(e.id);return p.rows.map(r=>{let date=rkSmartDate(r.t),heading=date!==last?'<h4 class="sk-day">'+rkSmartEsc(rkSmartDayLabel(r.t))+'</h4>':'';last=date;return heading+'<div class="rk-step sk-step"><label><input type="checkbox" '+(r.done?'checked':'')+' onchange="'+rkSmartEsc('klDone('+id+','+r.i+','+JSON.stringify(r.step)+',this.checked)')+'"><span><b>'+rkSmartEsc(rkSmartTime(r.t))+'</b> · '+rkSmartEsc(r.name)+'<small>'+rkSmartEsc(r.label+(r.person?' · '+r.person:''))+'</small></span></label></div>'}).join('')}
+function rkSmartTimerCards(e,p){let s=e.kitchenLive||{},id=rkSmartArgs(e.id),now=Date.now();return Object.entries(p.plans).flatMap(([i,v])=>{let j=rkSmartInfo(e,e.dishes[i],+i);if(!j)return [];let phases=[['cook',v.mode==='split'?Math.round((v.cook.end-v.cook.cookStart)/rkSmartMin):j.cook],['hold',j.hold],['rest',j.rest],...(v.reheat?[['reheat',Math.round((v.reheat.end-v.reheat.cookStart)/rkSmartMin)]]:[])];return phases.filter(x=>x[1]>0).map(([phase,min])=>{let key=j.id+':'+phase,t=s.timers?.[key],call='klAction('+id+','+JSON.stringify(key)+',';return '<div class="sk-timer"><strong>'+rkSmartEsc(j.name+' · '+(v.mode==='split'&&phase==='cook'?'first roast':v.mode==='split'&&phase==='reheat'?'final roast':phase))+'</strong><p>'+rkSmartEsc(t?.completed?'Timer complete — verify actual doneness':t?.end?klClock(t.end-now)+(t.end<=now?' · Time up':''):t?.remaining!=null?'Paused · '+klClock(t.remaining):min+' min')+'</p><div class="rk-actions">'+(!t||t.completed?rkSmartButton('Start',call+'"start",'+min+')'):t.end?rkSmartButton('Pause',call+'"pause")'):rkSmartButton('Resume',call+'"resume")'))+(t&&!t.completed?rkSmartButton('Complete timer',call+'"complete")'):'')+'</div></div>'})}).join('')}
+klMarkup=function(e){let p=rkPlan(e),s=e.kitchenLive||{},now=Date.now(),id=rkSmartArgs(e.id),live=s.manual??(e.date===iso(new Date())),end=rkSmartLocal(e.date,e.mealTime||e.time||'')+(Number(s.shift)||0)*rkSmartMin,next=p.rows.find(r=>!r.done),resolved=Object.values(p.plans).filter(v=>['ahead','early','alternate','split'].includes(v.mode)).length;
  let split=p.slots.slice().sort((a,b)=>a.start-b.start),resources=[...new Set(split.map(x=>x.appliance).filter(x=>x!=='None'))];
  let provisional=Object.values(p.plans).some(v=>v.assumed);
- return '<h3 class="sk-heading">'+(live?'Live Kitchen Mode':'Smart Kitchen Schedule')+'</h3><div class="sk-summary"><div><small>Feast time</small><strong>'+skEsc(Number.isFinite(end)?rkTime(end):'Not set')+'</strong></div><div><small>Flexible dishes rearranged</small><strong>'+resolved+'</strong></div></div><div class="rk-actions">'+skButton(live?'Planning mode':'Live mode','klMode('+id+')')+skButton('Shift remaining schedule','klShift('+id+')')+'</div>'+
- (p.conflicts.length?'<div class="sk-alert"><strong>⚠ '+p.conflicts.length+' unresolved scheduling '+(p.conflicts.length===1?'issue':'issues')+'</strong>'+p.conflicts.map(x=>'<p>'+skEsc(x)+'</p>').join('')+'</div>':p.rows.length?(provisional?'<div class="sk-alert"><strong>Proposed conflict-free timing</strong><p>Confirm the suggested reheating appliance before relying on this plan.</p></div>':'<div class="sk-success">✓ No overlapping reserved appliance blocks'+(p.missing.length?' among dishes with timing':'')+'.</div>'):'')+
- (p.missing.length?'<div class="sk-alert"><strong>Timing still needed</strong>'+p.missing.map(x=>'<p>'+skEsc(x)+'</p>').join('')+'</div>':'')+
- (p.notes.length?'<div class="sk-notes"><strong>Scheduling decisions</strong>'+p.notes.map(x=>'<p>'+skEsc(x)+'</p>').join('')+'</div>':'')+
- (resources.length?'<details class="sk-resources"><summary>Appliance reservations</summary>'+resources.map(a=>'<h4>'+skEsc(a)+'</h4>'+split.filter(s=>s.appliance===a).map(s=>'<p>'+skEsc(skDayLabel(s.start)+' · '+skTime(s.start)+'–'+skTime(s.end)+' · '+s.name+(s.kind==='reheat'?' · Reheat':s.hold?' · Exclusive (residual heat)':''))+'</p>').join('')).join('')+'</details>':'')+
- (live?'<div class="sk-next"><strong>'+skEsc(next?next.name+' · '+next.label:'No remaining scheduled steps')+'</strong><p>'+skEsc(next?(next.t<now?'Overdue by '+klClock(now-next.t):'Next in '+klClock(next.t-now)):'')+'</p></div><details class="sk-resources"><summary>Cooking & reheating timers</summary>'+skTimerCards(e,p)+'</details>':'')+
- '<p class="sk-safety">A 5-minute oven-change buffer is reserved when temperatures differ or residual heat is used. Estimated schedule; actual cooking and reheating depend on food quantity and temperature. Verify doneness with a food thermometer. Keep chilled food at 40°F or below; reheat cooked-and-chilled food to 165°F. <a href="https://ask.fsis.usda.gov/article/What-methods-of-reheating-food-are-safe" target="_blank" rel="noopener">USDA guidance</a>.</p>'+skChecklist(e,p)+(p.rows.length?'':'<p>Set dish timing to build your schedule.</p>')
+ return '<h3 class="sk-heading">'+(live?'Live Kitchen Mode':'Smart Kitchen Schedule')+'</h3><div class="sk-summary"><div><small>Feast time</small><strong>'+rkSmartEsc(Number.isFinite(end)?rkTime(end):'Not set')+'</strong></div><div><small>Flexible dishes rearranged</small><strong>'+resolved+'</strong></div></div><div class="rk-actions">'+rkSmartButton(live?'Planning mode':'Live mode','klMode('+id+')')+rkSmartButton('Shift remaining schedule','klShift('+id+')')+'</div>'+
+ (p.conflicts.length?'<div class="sk-alert"><strong>⚠ '+p.conflicts.length+' unresolved scheduling '+(p.conflicts.length===1?'issue':'issues')+'</strong>'+p.conflicts.map(x=>'<p>'+rkSmartEsc(x)+'</p>').join('')+'</div>':p.rows.length?(provisional?'<div class="sk-alert"><strong>Proposed conflict-free timing</strong><p>Confirm the suggested reheating appliance before relying on this plan.</p></div>':'<div class="sk-success">✓ No overlapping reserved appliance blocks'+(p.missing.length?' among dishes with timing':'')+'.</div>'):'')+
+ (p.missing.length?'<div class="sk-alert"><strong>Timing still needed</strong>'+p.missing.map(x=>'<p>'+rkSmartEsc(x)+'</p>').join('')+'</div>':'')+
+ (p.notes.length?'<div class="sk-notes"><strong>Scheduling decisions</strong>'+p.notes.map(x=>'<p>'+rkSmartEsc(x)+'</p>').join('')+'</div>':'')+
+ (resources.length?'<details class="sk-resources"><summary>Appliance reservations</summary>'+resources.map(a=>'<h4>'+rkSmartEsc(a)+'</h4>'+split.filter(s=>s.appliance===a).map(s=>'<p>'+rkSmartEsc(rkSmartDayLabel(s.start)+' · '+rkSmartTime(s.start)+'–'+rkSmartTime(s.end)+' · '+s.name+(s.kind==='reheat'?(p.plans[s.i]?.mode==='split'?' · Final roast':' · Reheat'):s.hold?' · Exclusive (residual heat)':''))+'</p>').join('')).join('')+'</details>':'')+
+ (live?'<div class="sk-next"><strong>'+rkSmartEsc(next?next.name+' · '+next.label:'No remaining scheduled steps')+'</strong><p>'+rkSmartEsc(next?(next.t<now?'Overdue by '+klClock(now-next.t):'Next in '+klClock(next.t-now)):'')+'</p></div><details class="sk-resources"><summary>Cooking & reheating timers</summary>'+rkSmartTimerCards(e,p)+'</details>':'')+
+ '<p class="sk-safety">Allow at least 5 minutes for oven temperature changes; scheduled preheat counts toward that time. Confirm the oven reaches its target temperature before cooking. Estimated schedule; actual cooking and reheating depend on food quantity and temperature. Verify doneness with a food thermometer. Keep chilled food at 40°F or below; reheat cooked-and-chilled food to 165°F. <a href="https://ask.fsis.usda.gov/article/What-methods-of-reheating-food-are-safe" target="_blank" rel="noopener">USDA guidance</a>.</p>'+rkSmartChecklist(e,p)+(p.rows.length?'':'<p>Set dish timing to build your schedule.</p>')
 };
-rkPanel=function(e){let id=skArgs(e.id),open=skOpen.has(e.id);return '<details class="sk-kitchen" '+(open?'open':'')+' ontoggle="'+skEsc('this.open?skOpen.add('+id+'):skOpen.delete('+id+')')+'"><summary>👩🏻‍🍳 Royal Kitchen Command Center<small>Smart appliance scheduling · cook, chill, reheat and serve</small></summary><div class="rk-card"><h3>Operation: Feed the Kingdom</h3><div class="rk-actions">'+skButton('Set meal time','rkMeal('+id+')')+skButton('Kitchen settings','skConfigure('+id+')')+skButton('Share schedule','rkShare('+id+')')+'</div><div class="sk-dishes">'+(e.dishes||[]).map((d,i)=>skButton(d.name+' · '+(d.kitchen?.enabled?'Edit timing':'Set timing'),'rkEdit('+id+','+i+')')).join('')+'</div><div data-kl-event="'+skEsc(e.id)+'">'+klMarkup(e)+'</div></div></details>'};
+rkPanel=function(e){let id=rkSmartArgs(e.id),open=rkSmartOpen.has(e.id);return '<details class="sk-kitchen" '+(open?'open':'')+' ontoggle="'+rkSmartEsc('this.open?rkSmartOpen.add('+id+'):rkSmartOpen.delete('+id+')')+'"><summary>👩🏻‍🍳 Royal Kitchen Command Center<small>Smart appliance scheduling · split oven sessions, chill and finish</small></summary><div class="rk-card"><h3>Operation: Feed the Kingdom</h3><div class="rk-actions">'+rkSmartButton('Set meal time','rkMeal('+id+')')+rkSmartButton('Kitchen settings','rkSmartConfigure('+id+')')+rkSmartButton('Share schedule','rkShare('+id+')')+'</div><div class="sk-dishes">'+(e.dishes||[]).map((d,i)=>rkSmartButton(d.name+' · '+(d.kitchen?.enabled?'Edit timing':'Set timing'),'rkEdit('+id+','+i+')')).join('')+'</div><div data-kl-event="'+rkSmartEsc(e.id)+'">'+klMarkup(e)+'</div></div></details>'};
 
 // Keep the panel and resource/timer disclosure state stable in Live mode.
 // The original interval calls klTick dynamically; planning mode updates only on action.
@@ -6501,14 +6543,14 @@ klTick=function(force=false){document.querySelectorAll('[data-kl-event]').forEac
 })};
 // When an event is repeated, copy recipe preferences, not the prior feast's completed checklist.
 // When its event date or default serving time changes, move inherited matching overrides.
-const skEventEditBase=rxEventEdit;
+const rkSmartEventEditBase=rxEventEdit;
 rxEventEdit=async function(id,copy=false){let old=rxEvent(id),before=old?{date:old.date,time:old.time,meal:old.mealTime,kitchenSmart:old.kitchenSmart}:null,ids=new Set(rxEvents().map(e=>e.id));
- await skEventEditBase(id,copy);if(!before)return;
+ await rkSmartEventEditBase(id,copy);if(!before)return;
  let e=copy?rxEvents().find(v=>!ids.has(v.id)):rxEvent(id);if(!e)return;
- let changed=false,delta=(skLocal(e.date,'12:00')-skLocal(before.date,'12:00'))/86400000;
+ let changed=false,delta=(rkSmartLocal(e.date,'12:00')-rkSmartLocal(before.date,'12:00'))/86400000;
  if(copy){e.kitchenSmart=before.kitchenSmart?JSON.parse(JSON.stringify(before.kitchenSmart)):undefined;if(before.meal)e.mealTime=before.meal;e.kitchenLive={timers:{},actual:{},shift:0};changed=true}
  for(let d of e.dishes||[]){let k=d.kitchen;if(!k)continue;if(copy){k.id=tcUid();k.done={};delete k.smartLock;changed=true}
-  if(k.date&&Number.isFinite(delta)&&Math.round(delta)!==0){if(copy||!k.smartLock||k.smartLock.eventId!==e.id){k.date=skDay(k.date,Math.round(delta));changed=true}}
+  if(k.date&&Number.isFinite(delta)&&Math.round(delta)!==0){if(copy||!k.smartLock||k.smartLock.eventId!==e.id){k.date=rkSmartDay(k.date,Math.round(delta));changed=true}}
   if(!e.mealTime&&k.serve===before.time&&before.time!==e.time){k.serve=e.time;changed=true}
  }
  if(changed)rxSocialSave()
