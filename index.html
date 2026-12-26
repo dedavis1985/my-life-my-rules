@@ -9260,4 +9260,157 @@ const repeatBase=rxEventEdit;rxEventEdit=async function(eid,copyEvent=false){let
 window.scTests={theme,sharedTotals,roster,thanksgiving,config,sourceKey,uniquePlan};
 })();
 </script>
+<style id="royal-table-layout-fix">
+/* A dedicated last row, independent of the number of expanded modules. */
+.royal-page .royal-event .royal-modules>details.rt-fixed-kitchen{
+ grid-column:1/-1!important;justify-self:center!important;width:100%!important;
+ max-width:34rem!important;min-width:0!important;box-sizing:border-box!important;margin-inline:auto!important
+}
+.royal-page .royal-event .royal-modules>details.rt-fixed-kitchen[open]{max-width:none!important}
+.royal-page .royal-event .royal-modules>details.rt-fixed-kitchen>summary{text-align:center!important;line-height:1.3;padding:12px 8px!important}
+.royal-page .royal-event .royal-modules>details.rt-fixed-kitchen>summary small{margin-top:5px;font-weight:400}
+.royal-page .royal-event .royal-modules :is(.rt-prep,.rt-table){box-sizing:border-box;min-width:0}
+.royal-page .royal-event .royal-modules :is(.rt-prep-tools,.rt-table-tools){display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:12px 0 6px}
+.royal-page .royal-event .royal-modules :is(.rt-prep-tools,.rt-table-tools) .btn{flex:none;margin:0!important;font-size:.84rem;padding:9px 12px;white-space:nowrap}
+.royal-page .royal-event .royal-modules .rt-progress{display:block;width:100%;height:8px;accent-color:#c9a66a;margin:8px 0 12px}
+.royal-page .royal-event .royal-modules .rt-prep-list{display:grid;gap:8px;margin-top:10px}
+.royal-page .royal-event .royal-modules .rt-prep-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;border:1px solid #dacbb9;border-radius:12px;padding:10px;background:#fffaf0;color:#243d36!important;min-width:0}
+.royal-page .royal-event .royal-modules .rt-prep-check{display:grid!important;grid-template-columns:21px minmax(0,1fr);gap:9px;align-items:start;text-align:left;min-width:0;line-height:1.4;margin:0!important;color:#243d36!important;cursor:pointer}
+.royal-page .royal-event .royal-modules :is(.rt-prep-check,.rt-ingredient,.rt-dish-ready) input[type=checkbox]{width:20px!important;height:20px!important;min-width:20px!important;margin:2px 0 0!important;accent-color:#285f48;cursor:pointer}
+.royal-page .royal-event .royal-modules .rt-prep-copy{display:block;min-width:0}
+.royal-page .royal-event .royal-modules .rt-task-title{display:block;font-weight:650;line-height:1.35;overflow-wrap:anywhere;color:#243d36!important}
+.royal-page .royal-event .royal-modules .rt-task-date{display:block;color:#65756c!important;font-size:.75rem;font-weight:400;line-height:1.45;margin-top:4px}
+.royal-page .royal-event .royal-modules .rt-prep-row .rt-edit{margin:0!important;min-width:0;min-height:36px;padding:7px 10px;font-size:.8rem;white-space:nowrap!important;align-self:center}
+.royal-page .royal-event .royal-modules :is(.rt-prep-row.rt-done .rt-task-title,.rt-ingredient.rt-done span){text-decoration:line-through;color:#607369!important}
+.royal-page .royal-event .royal-modules .rt-help{font-size:.8rem;line-height:1.5;margin:8px 0 14px}
+.royal-page .royal-event .royal-modules .rt-empty{font-size:.85rem;line-height:1.4;opacity:.86;margin:8px 0}
+.royal-page .royal-event .royal-modules .rt-dish{background:#fffaf0!important;color:#243d36!important;border:1px solid #d1b581;border-radius:14px;margin:12px 0;padding:12px;min-width:0}
+.royal-page .royal-event .royal-modules .rt-dish :is(h3,p,b,small,span,label,summary){color:#243d36!important}
+.royal-page .royal-event .royal-modules .rt-dish-head{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:10px}
+.royal-page .royal-event .royal-modules .rt-dish-head>div{flex:1 1 145px;min-width:0}
+.royal-page .royal-event .royal-modules .rt-dish h3{font-size:1.05rem;line-height:1.35;margin:0 0 3px;text-align:left;overflow-wrap:anywhere}
+.royal-page .royal-event .royal-modules .rt-dish small{display:block;font-size:.76rem;line-height:1.4;font-weight:400}
+.royal-page .royal-event .royal-modules .rt-dish-ready{display:flex!important;align-items:center;gap:7px;font-size:.78rem;font-weight:650;line-height:1.35;background:#e9eee2;border:1px solid #c7d2bd;border-radius:9px;padding:7px 8px;margin:0!important}
+.royal-page .royal-event .royal-modules .rt-dish-ready input[type=checkbox]{margin:0!important}
+.royal-page .royal-event .royal-modules .rt-dish-progress{margin-top:12px;border-top:1px solid #e3d6c1;padding-top:10px}
+.royal-page .royal-event .royal-modules .rt-dish-progress>div{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px}
+.royal-page .royal-event .royal-modules .rt-dish-progress b{font-size:.84rem}
+.royal-page .royal-event .royal-modules .rt-dish-progress .rt-progress{accent-color:#285f48;height:6px}
+.royal-page .royal-event .royal-modules .rt-ingredient-list{display:grid;gap:0;margin:4px 0 8px}
+.royal-page .royal-event .royal-modules .rt-ingredient{display:grid!important;grid-template-columns:21px minmax(0,1fr);gap:9px;align-items:start;text-align:left;border-bottom:1px solid #e2d8c7;padding:9px 2px;margin:0!important;line-height:1.35;cursor:pointer}
+.royal-page .royal-event .royal-modules .rt-ingredient span{min-width:0;overflow-wrap:anywhere}
+.royal-page .royal-event .royal-modules .rt-dish-actions{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px;margin:10px 0 0}
+.royal-page .royal-event .royal-modules .rt-dish-actions .btn{margin:0!important;padding:8px 10px;font-size:.78rem;max-width:100%;white-space:normal;line-height:1.3}
+.royal-page .royal-event .royal-modules :is(.rt-menu-notes,.rt-recipe){border:1px solid #bfa875;border-radius:10px;margin:12px 0 0;padding:10px;min-width:0}
+.royal-page .royal-event .royal-modules :is(.rt-menu-notes,.rt-recipe)>summary{font-size:.85rem;cursor:pointer;font-weight:650}
+.royal-page .royal-event .royal-modules :is(.rt-menu-notes,.rt-recipe)>p{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.82rem;line-height:1.5}
+.royal-page .royal-event .royal-modules .rt-seed{display:block;margin:10px auto!important}
+@media(max-width:345px){.royal-page .royal-event .royal-modules .rt-prep-row{padding:8px;gap:5px}.royal-page .royal-event .royal-modules .rt-prep-check{gap:6px}.royal-page .royal-event .royal-modules .rt-prep-row .rt-edit{padding:6px 8px}}
+</style>
+<script id="royal-table-checklists">
+(function(){
+'use strict';
+const esc=x=>escapeHtml(String(x??''));
+const arg=x=>esc(JSON.stringify(x));
+const norm=x=>String(x??'').trim().toLowerCase().replace(/\s+/g,' ');
+const knownMenu='Hot cocoa with marshmallows, whipped cream, peppermint sticks and chocolate shavings. Chocolate grazing board with truffles, chocolate-covered strawberries, cookies and favorite candy.';
+const bookGroups=[
+ {name:'Hot cocoa station',category:'Drink',aliases:['Hot cocoa station','Hot cocoa','Hot chocolate station','Hot chocolate bar','Cocoa station','Cocoa bar'],ingredients:['Hot cocoa','Marshmallows','Whipped cream','Peppermint sticks','Chocolate shavings']},
+ {name:'Chocolate grazing board',category:'Dessert',aliases:['Chocolate grazing board','Chocolate board','Chocolate dessert board','Chocolate grazing platter'],ingredients:['Truffles','Chocolate-covered strawberries','Cookies','Favorite candy']}
+];
+const exactBookMenu=e=>norm(e?.menu)===norm(knownMenu);
+const isBook=e=>e?.signatureTheme==='book'||/book\s*flood|jólabókaflóð|jolabokaflod|book\s*exchange/i.test(e?.title||'');
+const matchGroup=(dish,g)=>g.aliases.some(a=>norm(a)===norm(dish?.name));
+function addBookGroups(dishes){
+ let rows=Array.isArray(dishes)?[...dishes]:[];
+ for(let g of bookGroups)if(!rows.some(d=>matchGroup(d,g)))
+  rows.push({name:g.name,category:g.category,servings:'',recipe:'',ingredients:g.ingredients.join('\n'),person:'',royalTableSeed:'book-flood',royalTableReady:false,royalTableChecks:[]});
+ return rows;
+}
+function commit(e,changes,refresh=true){
+ let original={};for(let k of Object.keys(changes))original[k]={exists:Object.prototype.hasOwnProperty.call(e,k),value:e[k]};
+ Object.assign(e,changes);
+ try{gradSave()}catch(err){for(let [k,v] of Object.entries(original)){if(v.exists)e[k]=v.value;else delete e[k]}mlmrToast('Could not save the checklist. Check storage and try again.');return false}
+ if(refresh)render();return true;
+}
+// Upgrade the exact shipped Book Flood menu once; never parse or replace custom menus.
+function migrateKnownMenu(e){
+ if(!e||!exactBookMenu(e)||e.royalTableSeededV1)return false;
+ // Existing dishes, ingredients, timing and purchase history stay intact.
+ return commit(e,{dishes:addBookGroups(e.dishes),royalTableSeededV1:true},false);
+}
+function ingredientRows(dish){
+ let count=new Map();
+ return String(dish?.ingredients||'').split(/\r?\n/).map(s=>s.trim()).filter(Boolean).map(label=>{
+  let n=norm(label),i=(count.get(n)||0)+1;count.set(n,i);return {label,key:JSON.stringify([n,i])};
+ });
+}
+function checks(d){return Array.isArray(d?.royalTableChecks)?d.royalTableChecks:[]}
+function dateLabel(date){
+ if(!date)return 'No due date';
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return String(date);
+ const x=new Date(date+'T12:00:00');return Number.isNaN(x.getTime())?String(date):x.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});
+}
+function timeLabel(time){if(!time)return '';try{return rxTimelineClock(time)||time}catch{return time}}
+function prepContent(e){
+ let rows=Array.isArray(e.prep)?e.prep:[],done=rows.filter(t=>t.done).length,a=arg(e.id);
+ return '<div class="rt-prep-tools"><span><b>'+done+' of '+rows.length+'</b> complete</span><button type="button" class="btn" onclick="rxPrep('+a+')">+ Task</button></div>'+
+ '<progress class="rt-progress" max="'+Math.max(1,rows.length)+'" value="'+done+'" aria-label="Preparation progress"></progress>'+
+ (rows.length?'<div class="rt-prep-list">'+rows.map((t,i)=>
+ '<div class="rt-prep-row'+(t.done?' rt-done':'')+'"><label class="rt-prep-check"><input type="checkbox" '+(t.done?'checked ':'')+'onchange="rtTogglePrep('+a+','+i+',this.checked)"><span class="rt-prep-copy"><span class="rt-task-title">'+esc(t.title||'Untitled task')+'</span><span class="rt-task-date">'+esc(dateLabel(t.date))+(t.time?' · '+esc(timeLabel(t.time)):'')+'</span></span></label><button type="button" class="btn secondary rt-edit" aria-label="Edit task '+esc(t.title||'')+'" onclick="rxPrep('+a+','+i+')">Edit</button></div>').join('')+'</div>':'<p class="rt-empty">No preparation tasks yet.</p>');
+}
+function dishContent(e,dish,i){
+ let a=arg(e.id),items=ingredientRows(dish),checked=checks(dish),count=items.filter(r=>checked.includes(r.key)).length,ready=dish.royalTableReady===true;
+ let info=[dish.category,dish.servings!==''&&dish.servings!=null?'Serves '+dish.servings:'',dish.person?'Assigned to '+dish.person:''].filter(Boolean).join(' · ');
+ return '<section class="rt-dish"><div class="rt-dish-head"><div><h3>'+esc(dish.name||'Untitled dish')+'</h3>'+(info?'<small>'+esc(info)+'</small>':'')+'</div><label class="rt-dish-ready"><input type="checkbox" '+(ready?'checked ':'')+'onchange="rtToggleDish('+a+','+i+',this.checked)"><span>Ready to serve</span></label></div>'+
+ (items.length?'<div class="rt-dish-progress"><div><b>Ingredients &amp; components</b><small>'+count+' of '+items.length+' ready / set aside</small></div><progress class="rt-progress" max="'+items.length+'" value="'+count+'" aria-label="Ingredient preparation progress"></progress></div><div class="rt-ingredient-list">'+items.map(r=>'<label class="rt-ingredient'+(checked.includes(r.key)?' rt-done':'')+'"><input type="checkbox" '+(checked.includes(r.key)?'checked ':'')+'onchange="rtToggleIngredient('+a+','+i+','+arg(r.key)+',this.checked)"><span>'+esc(r.label)+'</span></label>').join('')+'</div>':'<p class="rt-empty">No ingredients or serving components entered.</p>')+
+ (dish.recipe?'<details class="rt-recipe"><summary>Recipe / notes</summary><p>'+esc(dish.recipe)+'</p></details>':'')+
+ '<div class="rt-dish-actions"><button type="button" class="btn secondary" onclick="royalEventRow('+a+',\'dishes\','+i+')">Edit dish</button><button type="button" class="btn secondary" onclick="rtOpenShopping('+a+')">Shop ingredients</button><button type="button" class="btn secondary" onclick="royalRemoveRow('+a+',\'dishes\','+i+')">Remove</button></div></section>';
+}
+function tableContent(e){
+ let rows=Array.isArray(e.dishes)?e.dishes:[],count=rows.filter(d=>d.royalTableReady===true).length,a=arg(e.id),book=isBook(e)||exactBookMenu(e),missing=book&&bookGroups.some(g=>!rows.some(d=>matchGroup(d,g)));
+ return '<div class="rt-table-tools"><span><b>'+count+' of '+rows.length+'</b> dishes ready</span><button type="button" class="btn" onclick="royalEventRow('+a+',\'dishes\')">+ Add dish</button></div><progress class="rt-progress" max="'+Math.max(1,rows.length)+'" value="'+count+'" aria-label="Serving readiness"></progress>'+
+ '<p class="rt-help">Check each component as you prepare or set it aside. Use Ready to serve when a dish or station is complete. Purchases stay in Celebration Shopping.</p>'+
+ (missing?'<button type="button" class="btn secondary rt-seed" onclick="rtSeedBook('+a+')">Add missing Book Flood menu items</button>':'')+
+ rows.map((d,i)=>dishContent(e,d,i)).join('')+
+ (!rows.length?'<p class="rt-empty">Add dishes or serving stations to build your checklist.</p>':'')+
+ '<details class="rt-menu-notes"><summary>Menu notes</summary>'+(e.menu?'<p>'+esc(e.menu)+'</p>':'<p>No menu notes yet.</p>')+'<div class="rt-dish-actions"><button type="button" class="btn secondary" onclick="rtEditMenu('+a+')">Edit menu notes</button>'+(e.menu?'<button type="button" class="btn secondary" onclick="rtImportMenu('+a+')">Add dishes from notes</button>':'')+'</div></details>';
+}
+window.rtTogglePrep=function(eid,i,yes){let e=rxEvent(eid);if(!e?.prep?.[i])return;let prep=e.prep.map((t,j)=>j===i?{...t,done:!!yes}:t);commit(e,{prep})};
+window.rtToggleDish=function(eid,i,yes){let e=rxEvent(eid);if(!e?.dishes?.[i])return;commit(e,{dishes:e.dishes.map((d,j)=>j===i?{...d,royalTableReady:!!yes}:d)})};
+window.rtToggleIngredient=function(eid,i,key,yes){let e=rxEvent(eid),d=e?.dishes?.[i];if(!d||!ingredientRows(d).some(r=>r.key===key))return;let checked=new Set(checks(d));if(yes)checked.add(key);else checked.delete(key);commit(e,{dishes:e.dishes.map((r,j)=>j===i?{...r,royalTableChecks:[...checked]}:r)})};
+window.rtEditMenu=async function(eid){let e=rxEvent(eid);if(!e)return;let q=await lifeForm('Royal Table menu notes',[['menu','Menu notes',e.menu||'','textarea']]);if(q)commit(e,{menu:q.menu})};
+window.rtSeedBook=async function(eid){let e=rxEvent(eid);if(!e)return;if(!await mlmrConfirm('Add any missing cocoa station and chocolate grazing board as separate dishes? Existing dishes and shopping records will stay as they are.'))return;commit(e,{dishes:addBookGroups(e.dishes),royalTableSeededV1:true})};
+window.rtImportMenu=async function(eid){let e=rxEvent(eid);if(!e)return;let q=await lifeForm('Add dishes from menu notes',[['names','Review and enter ONE dish or station per line. Existing dish names are skipped.',String(e.menu||'').split(/\r?\n/).filter(Boolean).join('\n'),'textarea']]);if(!q)return;let rows=[...(e.dishes||[])];for(let raw of String(q.names||'').split(/\r?\n/)){let name=raw.trim();if(name&&!rows.some(d=>norm(d.name)===norm(name)))rows.push({name,category:'Main',servings:'',recipe:'',ingredients:'',person:'',royalTableReady:false,royalTableChecks:[]})}if(rows.length===(e.dishes||[]).length)return mlmrToast('No new dishes to add.');commit(e,{dishes:rows})};
+window.rtOpenShopping=function(eid){
+ try{if(royalSelectedEvent!==eid)return;}catch{}
+ let panel=[...document.querySelectorAll('.royal-page .royal-event .royal-modules>details')].find(x=>/Shopping Edit|Celebration Shopping/.test(x.querySelector(':scope > summary')?.textContent||''));
+ if(panel){panel.open=true;panel.scrollIntoView({behavior:'smooth',block:'start'})}else mlmrToast('Open Celebration Shopping to review these ingredients.');
+};
+const previousRow=royalEventRow;
+// The original dish-edit handler replaced the entire record. Preserve kitchen timing and saved checkmarks.
+royalEventRow=async function(eid,key,index){
+ if(key!=='dishes')return previousRow.apply(this,arguments);
+ let e=rxEvent(eid);if(!e)return;let old=e.dishes?.[index]||{},q=await lifeForm('Royal Table dish or station',[['name','Dish / station name',old.name||''],['category','Course',old.category||'Main','select',['Starter','Main','Side','Dessert','Drink'].map(x=>[x,x])],['servings','Servings (optional)',old.servings??'','number'],['recipe','Recipe / notes / link',old.recipe||'','textarea'],['ingredients','Ingredients or serving components (one per line)',old.ingredients||'','textarea'],['person','Assigned to',old.person||'']]);
+ if(!q?.name?.trim())return;let rows=[...(e.dishes||[])];
+ if(index!==undefined&&rows[index]!==old)return mlmrToast('The dish list changed. Reopen the dish and try again.');
+ let next={...old,...q,name:q.name.trim()};let allowed=new Set(ingredientRows(next).map(r=>r.key));next.royalTableChecks=checks(old).filter(k=>allowed.has(k));if(index===undefined)rows.push(next);else rows[index]=next;commit(e,{dishes:rows});
+};
+const baseDress=royalDressEvent;
+royalDressEvent=function(el,e,d){
+ migrateKnownMenu(e); // so recipe requirements and kitchen panel are built from real dish records
+ baseDress.apply(this,arguments);
+ let grid=el.querySelector('.royal-modules');if(!grid)return;
+ const modules=[...grid.querySelectorAll(':scope > details')],find=s=>modules.find(x=>x.firstElementChild?.textContent.includes(s));
+ let prep=find('Master Plan'),table=find('Royal Table'),kitchen=grid.querySelector(':scope > .sk-kitchen')||find('Royal Kitchen Command Center');
+ if(prep){prep.classList.add('rt-prep');prep.innerHTML='<summary>📋 Master Plan<small>Preparation checklist</small></summary>'+prepContent(e)}
+ if(table){table.classList.add('rt-table');table.innerHTML='<summary>🍽️ Royal Table<small>Menu &amp; serving checklists</small></summary>'+tableContent(e)}
+ if(kitchen){kitchen.classList.add('rt-fixed-kitchen');kitchen.classList.remove('royal-unpaired-tile');kitchen.style.removeProperty('--royal-tile-width');}
+};
+// Annual repeats copy recipes but must start with fresh table completion.
+const baseRepeat=rxEventEdit;
+rxEventEdit=async function(eid,copyEvent=false){let before=new Set(rxEvents().map(e=>e.id));await baseRepeat.apply(this,arguments);if(!copyEvent)return;let e=rxEvents().find(x=>!before.has(x.id));if(e)commit(e,{dishes:(e.dishes||[]).map(d=>({...d,royalTableReady:false,royalTableChecks:[]}))})};
+window.rtTests={ingredientRows,addBookGroups,exactBookMenu,migrateKnownMenu,tableContent,prepContent,dateLabel};
+})();
+</script>
 </body></html>
