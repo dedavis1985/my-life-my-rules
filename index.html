@@ -5426,14 +5426,151 @@ async function careFeedEdit(id){let v=await lifeForm('Feeding routine · '+PETS[
 const careOldInfo=petInfoPane;petInfoPane=function(){let h=careOldInfo();return petPane==='feeding'?`<section class="card care-center"><h3>🍽️ Daily feeding routine</h3>${careFeedFields(petActive).map(([k,l,v])=>`<p><b>${l}</b><br>${careEsc(v||'Not entered')}</p>`).join('')}<button class="btn" onclick="careFeedEdit(petActive)">Edit routine</button></section>`+h:h};
 function careDefaults(group,start,end){let all=petInfoRead(),ids=careGroups[group],sections=[];for(let id of ids){let p=all[id]||{},f=p.feeding||{};sections.push({title:PETS[id].name+' · Feeding & daily care',text:[['AM',f.am],['PM',f.pm],['Water',f.water],['Other',f.extras],['Existing notes',f.details]].filter(x=>x[1]).map(x=>x.join(': ')).join('\n')});for(let k of ['vet','emergency']){let x=p[k]||{};sections.push({title:PETS[id].name+' · '+(k==='vet'?'Veterinary':'Emergency'),text:[x.contact,x.phone,x.address,x.details].filter(Boolean).join('\n')})}}if(group==='cats')sections=careMergeCats(sections);let reminders=[];for(let d=start;d<=end;d=plus(d,1)){for(let t of itemsAt(d,'pets'))if(ids.some(id=>petMatch(t,id))&&!completed(t,d))reminders.push(d+' · '+t.title+(t.time?' · '+t.time:'')+(t.details?' · '+t.details:''));for(let e of petRead().entries)if(ids.includes(e.petId)&&e.nextDue===d)reminders.push(d+' · '+PETS[e.petId].name+' · '+e.category+' · '+(e.details||e.value||''))}sections.push({title:'Scheduled care reminders',text:[...new Set(reminders)].join('\n')});sections.push({title:'Additional instructions',text:''});let meds=ids.flatMap(id=>(all[id]?.medications?.items||[]).map(m=>({name:m.name,amount:m.amount||'',frequency:m.frequency||'',notes:m.notes||'',animals:[id]})));return {sections,meds}}
 function careMergeCats(sections){let out=[];for(let kind of ['Feeding & daily care','Veterinary','Emergency']){let shared=sections.find(x=>x.title==='Shadow & Kali · '+kind),a=sections.find(x=>x.title==='Shadow · '+kind),b=sections.find(x=>x.title==='Kali · '+kind);if(shared)out.push(shared);else{let av=a?.text||'',bv=b?.text||'';out.push({title:'Shadow & Kali · '+kind,text:av===bv?av:[av&&'Shadow: '+av,bv&&'Kali: '+bv].filter(Boolean).join('\n')})}}return [...out,...sections.filter(x=>! /^(Shadow|Kali|Shadow & Kali) · (Feeding & daily care|Veterinary|Emergency)$/.test(x.title))]}
-function careChoice(k,v){let opts=k==='amount'?['½ scoop','1 scoop','2 scoops','¼ scoop','¾ scoop','1 tablet','½ tablet','1 capsule','1 chew','1 pump','1 mL','2 mL']:['Daily','Twice daily','AM only','PM only','Every other day','Weekly','Monthly','Daily 15th-21st','As directed'];let custom=!opts.includes(v);return `<select aria-label="${k} preset" onchange="let x=this.nextElementSibling;x.hidden=this.value!=='custom';x.value=this.value==='custom'?'':this.value;if(!x.hidden)x.focus()"><option value="custom" ${custom?'selected':''}>Other / Custom</option>${opts.map(o=>`<option ${o===v?'selected':''}>${careEsc(o)}</option>`).join('')}</select><input data-key="${k}" ${custom?'':'hidden style="display:none"'} value="${careEsc(v||'')}">` .replace('hidden style="display:none"','hidden')}
-function careHome(){return `<section class="care-hero"><small>THE ROYAL ANIMAL COLLECTION</small><h2>🐾 Animal Care Concierge</h2><p>The Queen travels. The kingdom remains in good hands.</p><div class="care-grid">${Object.entries(careThemes).map(([k,t])=>`<button style="background:${t[1]};color:${t[2]}" onclick="careEdit('${k}')"><b>${t[0]}</b><small>${t[3]}</small><span>Prepare care guide</span></button>`).join('')}</div><h3>📂 Saved care guides</h3>${careStore().map(g=>`<div class="care-saved"><b>${careEsc(g.title)}</b><p>${careEsc(g.start)} – ${careEsc(g.end)}</p><button class="btn secondary" onclick="careEdit('${g.group}','${g.id}')">Edit / share</button> <button class="btn secondary" onclick="careDelete('${g.id}')">Delete</button></div>`).join('')||'<p>No saved guides yet.</p>'}</section>`}
+function careChoice(k,v){let opts=k==='amount'?['½ scoop','1 scoop','2 scoops','¼ scoop','¾ scoop','1 tablet','½ tablet','1 capsule','1 chew','1 pump','1 mL','2 mL']:['Daily','Twice daily','AM only','PM only','Every other day','Weekly','Monthly','Daily 15th-21st','As needed','As directed'];let custom=!opts.includes(v);return `<select aria-label="${k} preset" onchange="let x=this.nextElementSibling;x.hidden=this.value!=='custom';x.value=this.value==='custom'?'':this.value;if(!x.hidden)x.focus()"><option value="custom" ${custom?'selected':''}>Other / Custom</option>${opts.map(o=>`<option ${o===v?'selected':''}>${careEsc(o)}</option>`).join('')}</select><input data-key="${k}" ${custom?'':'hidden style="display:none"'} value="${careEsc(v||'')}">` .replace('hidden style="display:none"','hidden')}
+function careHome(){return `<section class="care-hero"><small>THE ROYAL ANIMAL COLLECTION</small><h2>🐾 Animal Care Concierge</h2><p>The Queen travels. The kingdom remains in good hands.</p><div class="care-grid">${Object.entries(careThemes).map(([k,t])=>`<button style="background:${t[1]};color:${t[2]}" onclick="careEdit('${k}')"><b>${t[0]}</b><small>${t[3]}</small><span>Prepare care guide</span></button>`).join('')}</div><h3>📂 Saved care guides</h3>${careStore().map(g=>`<div class="care-saved"><b>${careEsc(g.title)}</b>${careGuideIssues(g).length?'<small class="care-draft-tag">Draft · medication review needed</small>':''}<p>${careEsc(g.start)} – ${careEsc(g.end)}</p><button class="btn secondary" onclick="careEdit('${g.group}','${g.id}')">Edit / share</button> <button class="btn secondary" onclick="careDelete('${g.id}')">Delete</button></div>`).join('')||'<p>No saved guides yet.</p>'}</section>`}
 const careOldPets=petsSection;petsSection=function(){return !petActive&&petPane!=='schedule'?careOldPets().replace('<p class="muted">Photos and care entries',careHome()+'<p class="muted">Photos and care entries'):careOldPets()};
 async function careDelete(id){if(await mlmrConfirm('Delete this saved care guide?')){careWrite(careStore().filter(g=>g.id!==id));render()}}
 async function careEdit(group,id){let old=careStore().find(g=>g.id===id),today=iso(new Date());let v=await lifeForm('Prepare '+careThemes[group][0]+' care guide',[['title','Guide name',old?.title||careThemes[group][0]+' care guide'],['start','First care date',old?.start||today,'date'],['end','Last care date',old?.end||today,'date'],['sitter','Caregiver',old?.sitter||''],['owner','Owner contact',old?.owner||'']]);if(!v)return;if(!v.start||!v.end||v.end<v.start||v.end>plus(v.start,366)){mlmrToast('Choose a valid date range of up to 367 days.');return}let defaults=careDefaults(group,v.start,v.end);let g={...v,group,id:old?.id||'care-'+Date.now(),...(old?{sections:old.sections,meds:old.meds}:defaults)};careEditor(g)}
-function careEditor(g){if(g.group==='cats')g.sections=careMergeCats(g.sections);let d=document.createElement('dialog');d.className='care-dialog';let t=careThemes[g.group];d.style.setProperty('--care-accent',t[2]);d.innerHTML=`<h2 style="color:${t[1]}">${careEsc(t[0])} · Care guide</h2><p>Review every instruction before sharing. Blank fields are omitted.</p><div class="care-center"><button class="btn secondary" data-act="refresh">Refresh from animal profiles & dates</button></div><div class="care-fields"></div><h3>💊 Medications & supplements</h3><div class="care-meds"></div><button class="btn secondary" data-act="add">+ Medication / supplement</button><div class="care-center care-actions"><button class="btn" data-act="save">Save guide</button><button class="btn" data-act="preview">Preview image</button><button class="btn secondary" data-act="close">Close</button></div>`;document.body.append(d);let fields=d.querySelector('.care-fields'),meds=d.querySelector('.care-meds');function draw(){fields.innerHTML=g.sections.map((s,i)=>`<label>${careEsc(s.title)}<textarea data-section="${i}">${careEsc(s.text)}</textarea></label>`).join('');meds.innerHTML=g.meds.map((m,i)=>`<div class="care-med" data-med="${i}">${['name','amount','frequency','notes'].map(k=>`<label>${({name:"Medication / supplement",amount:"Amount",frequency:"Frequency",notes:"Special instructions"})[k]}${["amount","frequency"].includes(k)?careChoice(k,m[k]):`<input data-key="${k}" value="${careEsc(m[k]||'')}">`}</label>`).join('')}<div>Give to: ${careGroups[g.group].map(id=>`<label class="care-check"><input type="checkbox" data-animal="${id}" ${m.animals.includes(id)?'checked':''}>${PETS[id].name}</label>`).join('')}</div><button class="btn secondary" data-remove="${i}">Remove from guide</button></div>`).join('')};function read(){fields.querySelectorAll('[data-section]').forEach(e=>g.sections[+e.dataset.section].text=e.value);meds.querySelectorAll('[data-med]').forEach(e=>{let m=g.meds[+e.dataset.med];e.querySelectorAll('[data-key]').forEach(x=>m[x.dataset.key]=x.value);m.animals=[...e.querySelectorAll('[data-animal]:checked')].map(x=>x.dataset.animal)})}draw();d.onclick=async e=>{let a=e.target.dataset.act;if(e.target.dataset.remove!==undefined){read();g.meds.splice(+e.target.dataset.remove,1);draw()}if(a==='add'){read();g.meds.push({name:'',amount:'',frequency:'',notes:'',animals:[]});draw()}if(a==='refresh'&&await mlmrConfirm('Replace guide instructions with current profile information and date reminders?')){Object.assign(g,careDefaults(g.group,g.start,g.end));draw()}if(a==='close'){d.close()}if(a==='save'||a==='preview'){read();if(g.meds.some(m=>m.name&&(!m.animals.length||!m.amount||!m.frequency))){mlmrToast('Confirm animal, dose and frequency for each named medication.');return}if(a==='save'){try{careWrite([...careStore().filter(x=>x.id!==g.id),g]);mlmrToast('Care guide saved.');render()}catch(err){mlmrToast('Unable to save guide.')}}else carePreview(g)}};d.onclose=()=>d.remove();d.showModal()}
-function careCanvas(g){let t=careThemes[g.group],c=document.createElement('canvas');c.width=1080;let ctx=c.getContext('2d'),rows=[];function wrap(text,size,bold,color){ctx.font=`${bold?'bold ':''}${size}px system-ui`;for(let line of String(text).split('\n')){let current='';for(let word of line.split(/\s+/)){if(current&&ctx.measureText(current+' '+word).width>960){rows.push([current,size,bold,color]);current=word}else current+=(current?' ':'')+word;while(ctx.measureText(current).width>960&&current.length>1){let n=current.length-1;while(n>1&&ctx.measureText(current.slice(0,n)).width>960)n--;rows.push([current.slice(0,n),size,bold,color]);current=current.slice(n)}}rows.push([current,size,bold,color])}}wrap(t[0],56,true,t[2]);wrap(g.title,40,true,'#fff');wrap(g.start+' — '+g.end,34,false,'#fff');if(g.sitter)wrap('Caregiver: '+g.sitter,32,false,'#fff');if(g.owner)wrap('Owner contact: '+g.owner,32,false,'#fff');for(let s of g.sections)if(s.text.trim()){wrap('',20,false,'#fff');wrap(s.title,38,true,t[2]);wrap(s.text,34,false,'#fff')}for(let m of g.meds)if(m.name){wrap('',20,false,'#fff');wrap('💊 '+m.name+' · '+m.animals.map(id=>PETS[id].name).join(' & '),38,true,t[2]);wrap([m.amount,m.frequency,m.notes].filter(Boolean).join(' · '),34,false,'#fff')}c.height=100+rows.reduce((n,r)=>n+r[1]*1.45,0);if(c.height>16000)throw Error('Guide too long; shorten instructions before exporting.');ctx.fillStyle=t[1];ctx.fillRect(0,0,c.width,c.height);let y=55;for(let [line,size,bold,color] of rows){ctx.font=`${bold?'bold ':''}${size}px system-ui`;ctx.fillStyle=color;ctx.textAlign='center';ctx.textBaseline='top';ctx.fillText(line,540,y);y+=size*1.45}return c}
-function carePreview(g){try{let c=careCanvas(g),d=document.createElement('dialog');d.className='care-dialog';d.innerHTML='<h2>Care guide preview</h2><div class="care-center"><button class="btn" data-share>Share image</button> <button class="btn secondary" data-save>Save PNG</button> <button class="btn secondary" data-close>Close</button></div>';let img=document.createElement('img');img.src=c.toDataURL('image/png');img.style.width='100%';d.append(img);document.body.append(d);let file;let bytes=atob(img.src.split(',')[1]);file=new File([Uint8Array.from(bytes,x=>x.charCodeAt(0))],'animal-care-'+g.group+'.png',{type:'image/png'});function download(){let url=URL.createObjectURL(file),a=document.createElement('a');a.href=url;a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)}d.querySelector('[data-save]').onclick=download;d.querySelector('[data-share]').onclick=async()=>{try{if(navigator.canShare?.({files:[file]}))await navigator.share({files:[file]});else download()}catch(e){if(e.name!=='AbortError')mlmrToast('Sharing unavailable; use Save PNG.')}};d.querySelector('[data-close]').onclick=()=>d.close();d.onclose=()=>d.remove();d.showModal()}catch(e){mlmrToast(e.message)}}
+
+function careMedicationPresent(m){
+ return !!(String(m.name||'').trim()||String(m.amount||'').trim()||String(m.frequency||'').trim()||String(m.notes||'').trim()||m.referenceOnly||m.animals?.length);
+}
+function careMedicationMissing(m,group){
+ if(!careMedicationPresent(m))return [];
+ const missing=[];
+ if(!String(m.name||'').trim())missing.push('medication name');
+ if(!(m.animals||[]).some(id=>careGroups[group]?.includes(id)))missing.push('animal');
+ if(!m.referenceOnly){
+  if(!String(m.amount||'').trim())missing.push('amount');
+  if(!String(m.frequency||'').trim())missing.push('frequency');
+ }
+ return missing;
+}
+function careGuideIssues(g){
+ return (g.meds||[]).flatMap((m,i)=>{const fields=careMedicationMissing(m,g.group);return fields.length?[{index:i,fields,name:String(m.name||'').trim()||'Unnamed medication'}]:[]});
+}
+function careEditor(g){
+ g.sections=Array.isArray(g.sections)?g.sections:[];
+ g.meds=(Array.isArray(g.meds)?g.meds:[]).map(m=>({...m,animals:Array.isArray(m.animals)?m.animals:[]}));
+ if(g.group==='cats')g.sections=careMergeCats(g.sections);
+ let d=document.createElement('dialog');d.className='care-dialog care-guide-editor';
+ let t=careThemes[g.group];d.style.setProperty('--care-accent',t[2]);d.setAttribute('aria-label',t[0]+' care guide');
+ d.innerHTML=`<h2 style="color:${t[1]}">${careEsc(t[0])} · Care guide</h2><p>Review every instruction before sharing. Blank medications are omitted.</p><div class="care-center"><button type="button" class="btn secondary" data-act="refresh">Refresh from animal profiles & dates</button></div><div class="care-fields"></div><h3>💊 Medications & supplements</h3><div class="care-meds"></div><button type="button" class="btn secondary" data-act="add">+ Medication / supplement</button><div class="care-center care-actions"><div class="care-guide-status" data-care-status role="status" aria-live="polite" hidden></div><button type="button" class="btn" data-act="save">Save guide</button><button type="button" class="btn" data-act="preview">Preview image</button><button type="button" class="btn secondary" data-act="close">Close</button></div>`;
+ document.body.append(d);
+ let fields=d.querySelector('.care-fields'),meds=d.querySelector('.care-meds'),status=d.querySelector('[data-care-status]');
+ function inform(message,state='info'){status.textContent=message;status.dataset.state=state;status.hidden=!message}
+ function read(){
+  fields.querySelectorAll('[data-section]').forEach(e=>g.sections[+e.dataset.section].text=e.value);
+  meds.querySelectorAll('[data-med]').forEach(e=>{
+   let m=g.meds[+e.dataset.med];e.querySelectorAll('[data-key]').forEach(x=>m[x.dataset.key]=x.value);
+   m.animals=[...e.querySelectorAll('[data-animal]:checked')].map(x=>x.dataset.animal);
+   m.referenceOnly=e.querySelector('[data-reference]').checked;
+  });
+ }
+ function validate(){
+  meds.querySelectorAll('[data-med]').forEach(e=>{
+   const m=g.meds[+e.dataset.med],missing=careMedicationMissing(m,g.group),hint=e.querySelector('[data-med-feedback]');
+   e.querySelector('[data-dose-fields]').hidden=!!m.referenceOnly;
+   hint.hidden=!missing.length;
+   hint.textContent=missing.length?'Missing: '+missing.join(', ')+'. You can save a draft or preview it. Complete the fields or mark it reference only before exporting.':'';
+  });
+ }
+ function draw(){
+  fields.innerHTML=g.sections.map((s,i)=>`<label>${careEsc(s.title)}<textarea data-section="${i}">${careEsc(s.text||'')}</textarea></label>`).join('');
+  meds.innerHTML=g.meds.map((m,i)=>`<div class="care-med" data-med="${i}"><label>Medication / supplement<input data-key="name" value="${careEsc(m.name||'')}"></label><div data-dose-fields ${m.referenceOnly?'hidden':''}><label>Amount${careChoice('amount',m.amount)}</label><label>Frequency${careChoice('frequency',m.frequency)}</label></div><label>Special instructions<input data-key="notes" value="${careEsc(m.notes||'')}"></label><div>Give to: ${careGroups[g.group].map(id=>`<label class="care-check"><input type="checkbox" data-animal="${id}" ${m.animals.includes(id)?'checked':''}>${PETS[id].name}</label>`).join('')}</div><label class="care-reference"><input type="checkbox" data-reference ${m.referenceOnly?'checked':''}><span>Reference only — contact veterinarian before giving</span></label><small class="care-med-feedback" data-med-feedback hidden></small><button type="button" class="btn secondary" data-remove="${i}">Remove from guide</button></div>`).join('');
+  validate();
+ }
+ function changed(){read();validate();if(!status.hidden)inform('Unsaved changes — save guide when ready.')}
+ draw();
+ d.addEventListener('input',changed);d.addEventListener('change',changed);
+ d.onclick=async e=>{
+  const button=e.target.closest('button');if(!button||!d.contains(button))return;
+  const a=button.dataset.act;
+  if(button.dataset.remove!==undefined){read();g.meds.splice(+button.dataset.remove,1);draw();inform('Unsaved changes — save guide when ready.');return}
+  if(a==='add'){read();g.meds.push({name:'',amount:'',frequency:'',notes:'',animals:[],referenceOnly:false});draw();meds.lastElementChild?.querySelector('[data-key="name"]')?.focus();return}
+  if(a==='refresh'){
+   if(await mlmrConfirm('Replace guide instructions with current profile information and date reminders?')){Object.assign(g,careDefaults(g.group,g.start,g.end));draw();inform('Updated from profiles. Save guide to keep these changes.')}
+   return;
+  }
+  if(a==='close'){d.close();return}
+  if(a!=='save'&&a!=='preview')return;
+  read();validate();
+  const issues=careGuideIssues(g);
+  if(a==='save'){
+   try{
+    careWrite([...careStore().filter(x=>x.id!==g.id),g]);
+   }catch(err){inform('Could not save the guide. Your edits are still here. '+(err?.name==='QuotaExceededError'?'Browser storage may be full.':'Please try again.'),'error');return}
+   inform(issues.length?'Draft saved ✓ · '+issues.length+' medication '+(issues.length===1?'entry needs':'entries need')+' review before exporting.':'Care guide saved ✓','success');
+   try{render()}catch(err){console.error('Care guide saved; home refresh failed',err)}
+  }else{
+   try{carePreview(g)}catch(err){inform('Preview could not be created: '+(err?.message||'Please try again.'),'error')}
+  }
+ };
+ d.onclose=()=>d.remove();d.showModal();
+}
+function careCanvas(g){
+ let t=careThemes[g.group],c=document.createElement('canvas');c.width=1080;
+ let ctx=c.getContext('2d'),rows=[];if(!ctx)throw Error('Image rendering is unavailable.');
+ function wrap(text,size,bold,color){
+  ctx.font=`${bold?'bold ':''}${size}px system-ui`;
+  for(let line of String(text).split('\n')){
+   let current='';
+   for(let word of line.split(/\s+/)){
+    if(current&&ctx.measureText(current+' '+word).width>960){rows.push([current,size,bold,color]);current=word}else current+=(current?' ':'')+word;
+    while(ctx.measureText(current).width>960&&current.length>1){let n=current.length-1;while(n>1&&ctx.measureText(current.slice(0,n)).width>960)n--;rows.push([current.slice(0,n),size,bold,color]);current=current.slice(n)}
+   }
+   rows.push([current,size,bold,color]);
+  }
+ }
+ const issues=careGuideIssues(g);
+ wrap(t[0],56,true,t[2]);wrap(g.title,40,true,'#fff');wrap(g.start+' — '+g.end,34,false,'#fff');
+ if(issues.length)wrap('DRAFT — medication instructions incomplete. Do not use this image as a final care guide.',34,true,'#ffe3a4');
+ if(g.sitter)wrap('Caregiver: '+g.sitter,32,false,'#fff');if(g.owner)wrap('Owner contact: '+g.owner,32,false,'#fff');
+ for(let s of g.sections)if(String(s.text||'').trim()){wrap('',20,false,'#fff');wrap(s.title,38,true,t[2]);wrap(s.text,34,false,'#fff')}
+ for(let m of g.meds||[]){
+  if(!careMedicationPresent(m))continue;
+  const animals=(m.animals||[]).filter(id=>careGroups[g.group]?.includes(id)).map(id=>PETS[id].name).join(' & '),missing=careMedicationMissing(m,g.group);
+  wrap('',20,false,'#fff');wrap('💊 '+(String(m.name||'').trim()||'Unnamed medication')+(animals?' · '+animals:''),38,true,t[2]);
+  if(missing.length)wrap('INCOMPLETE — do not administer. Missing '+missing.join(', ')+'. Confirm instructions with the veterinarian.',34,true,'#ffe3a4');
+  else if(m.referenceOnly){wrap('REFERENCE ONLY — contact the veterinarian before giving. No administration instructions.',34,true,'#ffe3a4');if(m.notes)wrap('Notes: '+m.notes,32,false,'#fff')}
+  else wrap([m.amount,m.frequency,m.notes].filter(Boolean).join(' · '),34,false,'#fff');
+ }
+ const height=Math.ceil(100+rows.reduce((n,r)=>n+r[1]*1.45,0));
+ if(height>16000)throw Error('Guide too long; shorten instructions before exporting.');
+ // Keep the image within mobile Safari canvas pixel limits.
+ const scale=Math.min(1,Math.sqrt(14500000/(1080*height)));
+ c.width=Math.floor(1080*scale);c.height=Math.floor(height*scale);
+ ctx=c.getContext('2d');if(!ctx)throw Error('Image rendering is unavailable.');
+ ctx.scale(scale,scale);ctx.fillStyle=t[1];ctx.fillRect(0,0,1080,height);let y=55;
+ for(let [line,size,bold,color] of rows){ctx.font=`${bold?'bold ':''}${size}px system-ui`;ctx.fillStyle=color;ctx.textAlign='center';ctx.textBaseline='top';ctx.fillText(line,540,y);y+=size*1.45}
+ return c;
+}
+function carePreview(g){
+ const c=careCanvas(g),draft=careGuideIssues(g).length>0,url=c.toDataURL('image/png');
+ if(!url.startsWith('data:image/png;base64,'))throw Error('This device could not generate the image. Shorten the guide and try again.');
+ let d=document.createElement('dialog');d.className='care-dialog care-guide-preview';d.setAttribute('aria-label','Care guide preview');
+ d.innerHTML='<h2>Care guide preview</h2>'+(draft?'<p class="care-med-feedback">Draft preview only. Complete the missing medication information or mark the medication reference only to enable sharing and saving the image.</p>':'')+'<div class="care-center"><button type="button" class="btn" data-share '+(draft?'disabled':'')+'>Share image</button> <button type="button" class="btn secondary" data-save '+(draft?'disabled':'')+'>Save PNG</button> <button type="button" class="btn secondary" data-close>Close</button></div><p data-preview-status class="care-guide-status" role="status" aria-live="polite" hidden></p>';
+ let img=document.createElement('img');img.src=url;img.alt='Animal care guide image'+(draft?' — draft':'');img.style.width='100%';d.append(img);document.body.append(d);
+ const status=d.querySelector('[data-preview-status]'),note=(message,state='info')=>{status.hidden=false;status.dataset.state=state;status.textContent=message};
+ let file=null;
+ function getFile(){
+  if(draft)throw Error('Complete medication review before exporting.');
+  if(file)return file;
+  const bytes=atob(url.split(',')[1]),data=Uint8Array.from(bytes,x=>x.charCodeAt(0));
+  file=new File([data],'animal-care-'+g.group+'.png',{type:'image/png'});return file;
+ }
+ function download(){
+  try{if(draft)return;const f=getFile(),link=URL.createObjectURL(f),a=document.createElement('a');a.href=link;a.download=f.name;d.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(link),30000);note('Image download requested.','success')}catch(err){note('Could not save PNG: '+(err.message||'Try again.'),'error')}
+ }
+ d.querySelector('[data-save]').onclick=download;
+ d.querySelector('[data-share]').onclick=async()=>{
+  if(draft)return;
+  try{const f=getFile();if(navigator.canShare?.({files:[f]})){await navigator.share({files:[f]});note('Image shared.','success')}else download()}catch(e){if(e.name!=='AbortError')note('Sharing unavailable. Use Save PNG.','error')}
+ };
+ d.querySelector('[data-close]').onclick=()=>d.close();d.onclose=()=>d.remove();
+ try{d.showModal()}catch(err){d.remove();throw err}
+}
+
 async function careAttEdit(id){let x=(await attAll()).find(x=>x.id===id);if(!x)return;let v=await lifeForm('Rename attachment',[['name','Display filename',x.name],['description','Optional description',x.description||'','textarea']]);if(!v||!v.name.trim())return;let latest=(await attAll()).find(a=>a.id===id);if(!latest)return;await attPut({...latest,name:v.name.trim(),description:v.description});attRefresh()}
 attRefresh=async function(){let el=document.getElementById('att-list');if(!el)return;let context=el.dataset.context;try{let files=(await attAll()).filter(x=>x.context===context);if(!el.isConnected||el.dataset.context!==context)return;el.innerHTML=files.map(x=>`<div class="care-attachment">${x.type?.startsWith('image/')?`<img src="${careEsc(x.data)}" alt="${careEsc(x.name)}">`:'📄'}<b>${careEsc(x.name)}</b><small>${Math.round(x.size/1024)} KB</small>${x.description?`<p>${careEsc(x.description)}</p>`:''}<div class="care-center"><button class="btn secondary" onclick="attOpen('${x.id}')">Open</button> <button class="btn secondary" onclick="careAttEdit('${x.id}')">Rename / edit</button> <button class="btn secondary" onclick="attRemove('${x.id}')">Delete</button></div></div>`).join('')||'<p class="muted">No files attached yet.</p>'}catch(e){el.textContent='Attachment storage unavailable.'}};
 
@@ -8557,5 +8694,17 @@ dialog.treasury-form .pto-mix-feedback.pto-mix-invalid{color:#ffe1a5!important}
 dialog.treasury-form .pto-mix-day{padding:8px 0;border-bottom:1px solid #806c82;overflow-wrap:anywhere}
 dialog.treasury-form .pto-mix-box details{margin:10px 0}
 dialog.treasury-form .pto-mix-box summary{cursor:pointer;color:#f5d69e;font-weight:700}
+</style>
+
+<style id="care-guide-feedback">
+.care-guide-editor .care-reference{display:flex;align-items:flex-start;gap:9px;text-align:left;font-weight:600;font-size:.86em;line-height:1.35;margin:12px 0}
+.care-guide-editor .care-reference input{flex:none;width:20px;height:20px;margin:0;accent-color:#196c79}
+.care-med-feedback{display:block;text-align:left;background:#fff4d8;color:#66470c;border:1px solid #d4b56c;border-radius:10px;padding:10px;line-height:1.4;margin:10px 0;font-size:.9em}
+.care-guide-status{padding:10px;margin:6px 0 12px;background:#e7f1f2;color:#164950;border:1px solid #c5d9dc;border-radius:10px;font-size:.9em;line-height:1.4;overflow-wrap:anywhere}
+.care-guide-status[data-state="success"]{background:#dff1e4;color:#205e37;border-color:#a8d0b1;font-weight:700}
+.care-guide-status[data-state="error"]{background:#ffe3e0;color:#84271f;border-color:#dfa9a4}
+.care-guide-preview button:disabled{opacity:.45;cursor:not-allowed}
+.care-draft-tag{display:block;color:#ffe3a4;margin:5px 0}
+.care-guide-preview img{display:block;height:auto;max-width:100%;border-radius:8px;margin:10px 0}
 </style>
 </body></html>
