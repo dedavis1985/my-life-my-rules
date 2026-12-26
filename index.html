@@ -8828,6 +8828,35 @@ dialog.treasury-form .pto-mix-box summary{cursor:pointer;color:#f5d69e;font-weig
 .qw-wallet .bl-row>div:first-child{flex:1 1 130px;min-width:0}
 .qw-wallet .bl-row .bl-controls{flex:1 1 100%;justify-content:flex-start}
 
+
+/* Consolidated annual chapter: compact outer card, progressively disclosed writing sections. */
+.cosmic .cj .ar-ritual{padding:12px!important;border-color:#b79b70!important;background:linear-gradient(150deg,#362649,#241a36)!important}
+.cosmic .ar-body{gap:10px;padding:8px 0 0}
+.cosmic .ar-top{padding:9px 4px 12px}
+.cosmic .ar-top h2{margin:3px 0;font-size:clamp(1.23rem,5.1vw,1.85rem)}
+.cosmic .ar-year{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.cosmic .ar-year select{width:auto;max-width:70%;margin:0;font-size:16px;min-width:0}
+.cosmic .cj .ar-ritual details.ar-fold{min-width:0;margin:0;border-radius:11px;padding:10px;background:rgba(255,255,255,.035);border:1px solid #88719d}
+.cosmic .ar-ritual .ar-fold>summary{font-size:1rem;line-height:1.35}
+.cosmic .ar-ritual .ar-fold>summary small{font-size:.79em;line-height:1.3;margin:4px 0 0 20px}
+.cosmic .ar-fold-content{display:grid;gap:12px;margin-top:12px;min-width:0}
+.cosmic .ar-fold-content .ar-personal-year{margin:0;font-size:.92em;color:#e9daed}
+.cosmic .ar-close{padding:4px 0;display:grid;gap:8px;min-width:0}
+.cosmic .ar-close>h3{font-size:1.08rem;margin:4px 0}
+.cosmic .ar-close .ar-state{font-size:.78em}
+.cosmic .ar-question{min-width:0;padding:6px 0 14px;border-bottom:1px solid #705879}
+.cosmic .ar-question:last-child{border:0;padding-bottom:0}
+.cosmic .ar-question h4{font-size:1.04rem;color:#f5d49e;line-height:1.4;margin:0 0 6px}
+.cosmic .ar-question p{margin:6px 0 10px}
+.cosmic .ar-ritual .ar-label{font-size:.93em;line-height:1.4}
+.cosmic .ar-ritual .ar-label+.ar-label{margin-top:3px}
+.cosmic .ar-ritual .ar-label textarea{min-height:100px;font-size:16px;display:block}
+.cosmic .ar-ritual .ar-label small{display:block;font-size:.75em;font-weight:400;min-height:0}
+.cosmic .ar-ritual [data-ar-status]{font-size:.8em;min-height:1.1em}
+.cosmic .ar-ritual .ar-actions{display:grid;grid-template-columns:minmax(0,1fr);gap:5px}
+.cosmic .ar-ritual [data-ar-readback]{min-width:0}
+.cosmic .ar-fold-content p:first-child{margin-top:0}
+
 </style>
 <script id="queen-crossroads">
 /* Cosmic Corner · A Year at the Crossroads. All writing stays in the Cosmic Journal store. */
@@ -8867,75 +8896,124 @@ function merge(...maps){
  return out;
 }
 const completedCount=r=>prompts.filter(p=>get(r,p.id).trim()).length;
-let pickedYear=null, step=0;
-function yearFor(d){return validYear(pickedYear)&&pickedYear!==null?Number(pickedYear):yearNow()}
-function yearOptions(d,y){return [...new Set([2026,2027,yearNow()-1,yearNow(),yearNow()+1,y,...Object.keys(d.annualCrossroads||{}).filter(validYear).map(Number)])].sort((a,b)=>b-a).map(v=>'<option value="'+v+'"'+(v===y?' selected':'')+'>'+v+' → '+(v+1)+'</option>').join('')}
+let pickedYear=null;
+const annualKey=y=>String(y)+'-01-01';
+const annualEntry=(d,y)=>d.annualIntentions?.[annualKey(y)]||{};
+function annualSet(d,y,k,v){
+ if(!validYear(y)||!['intention','reflection'].includes(k)||typeof v!=='string')throw Error('Invalid annual entry.');
+ const map=d.annualIntentions||(d.annualIntentions={}),key=annualKey(y);
+ const r=map[key]||(map[key]={reading:cjAnnual(key)});
+ if(!r.reading)r.reading=cjAnnual(key);
+ r[k]=v;return r;
+}
+function yearFor(d){return pickedYear!==null&&validYear(pickedYear)?Number(pickedYear):yearNow()}
+function yearOptions(d,y){
+ const years=[2026,2027,yearNow()-1,yearNow(),yearNow()+1,y-1,y,y+1,...Object.keys(d.annualCrossroads||{}).map(Number),...Object.keys(d.annualIntentions||{}).map(k=>/^\d{4}-01-01$/.test(k)?Number(k.slice(0,4)):NaN)];
+ return [...new Set(years.filter(validYear))].sort((a,b)=>b-a).map(v=>'<option value="'+v+'"'+(v===y?' selected':'')+'>'+v+(v===yearNow()?' · Current year':'')+'</option>').join('');
+}
 function reminderId(y){return 'cosmic-crossroads-review-'+y}
 function reviewDate(y){return (+y+1)+'-12-31'}
 function reminderExists(y){return state.items.some(x=>x.id===reminderId(y))}
 function dateLabel(d){return new Date(d+'T12:00:00').toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'})}
-function textField(r,k,label,placeholder=''){
- return '<label class="ar-label">'+E(label)+'<textarea data-ar-field="'+k+'" oninput="arSave(this)" placeholder="'+E(placeholder)+'" rows="4">'+E(get(r,k))+'</textarea></label>';
+function field(value,k,label,placeholder='',legacy=false){
+ return '<label class="ar-label">'+E(label)+'<textarea '+(legacy?'data-ar-annual-field':'data-ar-field')+'="'+E(k)+'" oninput="arSave(this)" placeholder="'+E(placeholder)+'" rows="4">'+E(value||'')+'</textarea><small data-ar-field-status role="status" aria-live="polite"></small></label>';
 }
+function textField(r,k,label,placeholder=''){return field(get(r,k),k,label,placeholder)}
 function action(label,code,secondary=true){return '<button type="button" class="btn'+(secondary?' secondary':'')+'" onclick="'+E(code)+'">'+E(label)+'</button>'}
-function renderStep(r,y){
- if(step<10){const p=prompts[step];return '<div class="ar-page"><p class="ar-chapter">'+E(chapters[p.chapter])+'</p><h3>'+E(p.title)+'</h3><p class="ar-hint">'+E(p.hint)+'</p>'+textField(r,p.id,'My reflection','Be honest. This is for you.')+'</div>';}
- if(step===10){
-  return '<div class="ar-page"><p class="ar-chapter">From reflection to intention</p><h3>Make space for '+(y+1)+'</h3><p class="ar-hint">Read your answers, notice what they are asking of you, and choose the things you want to carry forward. No need to make a perfect plan.</p>'+closing.map(([id,group,label])=>textField(r,id,label)).join('')+action('Use my promise as '+(y+1)+' intention','arUsePromise()',true)+'</div>';
- }
- return '<div class="ar-page"><p class="ar-chapter">A letter across time</p><h3>Read my '+y+' reflections</h3><p class="ar-hint">Return on '+E(dateLabel(reviewDate(y)))+' to meet the person who wrote these words. You can revisit them now, too. Your follow-up has its own space.</p>'+
-  prompts.map(p=>'<div class="ar-read"><b>'+E(p.title)+'</b><p>'+E(get(r,p.id).trim()||'Not answered yet')+'</p></div>').join('')+
-  '<h3>What I chose to carry forward</h3>'+closing.map(([id,g,label])=>'<div class="ar-read"><b>'+E(label)+'</b><p>'+E(get(r,id).trim()||'Not written yet')+'</p></div>').join('')+
-  textField(r,'review','When I return: what changed, what held true, and what am I proud of?','Write a new reflection without rewriting your original answers.')+
-  action(get(r,'reviewedAt')?'Update review date':'Mark review complete','arReviewed()',true)+'</div>';
+function fold(key,title,sub,content,open){
+ return '<details class="ar-fold" data-ar-fold="'+E(key)+'"'+(open.has(key)?' open':'')+'><summary>'+E(title)+(sub?'<small data-ar-fold-count>'+E(sub)+'</small>':'')+'</summary><div class="ar-fold-content">'+content+'</div></details>';
 }
-function body(d,y){
- const r=record(d,y),n=completedCount(r),done=get(r,'finishedAt'),revisited=get(r,'reviewedAt');
- return '<div class="ar-top"><p class="ar-kicker">✦ THE YEAR AT THE CROSSROADS ✦</p><h2>Who I was. Who I am.<br>Who I’m becoming.</h2><p>A conversation with the woman you have been, the one you are, and the one you are giving yourself permission to become.</p></div>'+
- '<label class="ar-year">Year I’m reflecting on<select aria-label="Reflection year" onchange="arYear(this.value)">'+yearOptions(d,y)+'</select></label>'+
- '<div class="ar-state"><span data-ar-progress>'+n+' of 10 reflections written</span><span>'+E(done?'Saved ritual':'In your own time')+'</span></div><progress class="ar-progress" max="10" value="'+n+'"></progress>'+
- '<div class="ar-chapters">'+chapters.map((name,i)=>action(name,'arStep('+[0,4,7][i]+')',step<10&&prompts[step].chapter!==i)).join('')+'</div>'+
- '<div class="ar-navtop"><label>Jump to <select aria-label="Choose reflection question" onchange="arStep(Number(this.value))">'+prompts.map((p,i)=>'<option value="'+i+'"'+(step===i?' selected':'')+'>'+E((i+1)+'. '+p.title)+'</option>').join('')+'<option value="10"'+(step===10?' selected':'')+'>Carry forward · 3 + 3 + 1</option><option value="11"'+(step===11?' selected':'')+'>Read & revisit</option></select></label></div>'+
- renderStep(r,y)+'<small data-ar-status role="status" aria-live="polite">'+(done?'Ritual saved · '+E(done.slice(0,10)):'Your answers save as you write.')+'</small>'+
- '<div class="ar-actions">'+(step>0?action('← Previous','arStep('+(step-1)+')'):'')+(step<11?action(step===9?'Carry forward →':'Next →','arStep('+(step+1)+')',false):'')+action('Read all','arStep(11)')+'</div>'+
- '<div class="ar-bottom"><h3>Keep this chapter</h3><p>Return to these words on '+E(dateLabel(reviewDate(y)))+'. '+(revisited?'Review recorded '+E(revisited.slice(0,10))+'.':'This reminder is in your app, not a push notification.')+'</p>'+
- action(done?'Save reflection again':'Save my '+y+' reflection','arFinish()',false)+action(reminderExists(y)?'Review reminder added ✓':'Add '+dateLabel(reviewDate(y))+' reminder','arReminder()')+
- (done?'<p class="ar-hint">Your writing stays editable. Use Read & revisit to keep your later reflections separate.</p>':'')+'</div>';
+function sectionCounts(r,i){const list=prompts.filter(p=>p.chapter===i);return list.filter(p=>get(r,p.id).trim()).length+' of '+list.length+' answered'}
+function opening(d,y){
+ const a=annualEntry(d,y);
+ // Retain an existing saved reading, otherwise use the same numerology engine already in Cosmic Corner.
+ const reading=a.reading||cjAnnual(annualKey(y));
+ return '<p class="ar-personal-year">'+E(reading)+'</p>'+field(a.intention,'intention','My annual intention','What do I want to cultivate in '+y+'?',true);
 }
-function html(d){let y=yearFor(d);return '<details class="ar-ritual" id="ar-ritual" data-ar-year="'+y+'"><summary>🌙 Year at the Crossroads<small>'+y+' reflection · '+(y+1)+' intention</small></summary><div class="ar-body">'+body(d,y)+'</div></details>'}
+function readback(d,y){
+ const a=annualEntry(d,y),r=record(d,y);
+ const block=(label,value)=>'<div class="ar-read"><b>'+E(label)+'</b><p>'+E(value?.trim()||'Not written yet')+'</p></div>';
+ return block('My '+y+' annual intention',a.intention)+(a.reflection?block('My earlier closing reflection',a.reflection):'')+
+ prompts.map(p=>block(p.title,get(r,p.id))).join('')+
+ '<h3>What I chose to carry into '+(y+1)+'</h3>'+closing.map(([id,g,label])=>block(label,get(r,id))).join('');
+}
+function body(d,y,open=new Set(['opening'])){
+ const a=annualEntry(d,y),r=record(d,y),n=completedCount(r),done=get(r,'finishedAt'),revisited=get(r,'reviewedAt');
+ const legacy=a.reflection?fold('legacy','My earlier closing reflection','Preserved from your previous journal',field(a.reflection,'reflection','Original closing reflection','',true),open):'';
+ const questions=chapters.map((name,i)=>fold('chapter'+i,name,sectionCounts(r,i),prompts.filter(p=>p.chapter===i).map(p=>'<div class="ar-question"><h4>'+E(p.title)+'</h4><p class="ar-hint">'+E(p.hint)+'</p>'+textField(r,p.id,'My reflection','Be honest. This is for you.')+'</div>').join(''),open)).join('');
+ const crossing='<p class="ar-hint">Choose what you are ready to release and what you want to make room for.</p>'+closing.map(([id,g,label])=>textField(r,id,label)).join('')+action('Use my promise as '+(y+1)+' intention','arUsePromise()');
+ const letter='<p>Revisit this chapter on '+E(dateLabel(reviewDate(y)))+'. Your later thoughts will stay separate from your original answers.</p>'+
+ fold('readback','Read my saved '+y+' chapter','', '<div data-ar-readback>'+readback(d,y)+'</div>',open)+
+ textField(r,'review','When I return: what changed, what held true, and what am I proud of?','Write a new reflection without rewriting your original answers.')+
+ (revisited?'<p class="ar-hint">Review recorded '+E(revisited.slice(0,10))+'.</p>':'')+
+ '<div class="ar-actions">'+action(revisited?'Update review date':'Mark review complete','arReviewed()')+action(reminderExists(y)?'Review reminder added ✓':'Add '+dateLabel(reviewDate(y))+' reminder','arReminder()',false)+'</div>'+
+ '<small>Reminder appears in your app’s timeline and to-do list, not as a push notification.</small>';
+ return '<div class="ar-top"><h2>Who I was. Who I am.<br>Who I’m becoming.</h2></div>'+
+ '<label class="ar-year">Year<select aria-label="Reflection year" onchange="arYear(this.value)">'+yearOptions(d,y)+'</select></label>'+
+ fold('opening','✨ Opening the Chapter','',opening(d,y),open)+
+ '<section class="ar-close"><h3>🌘 Closing the Chapter</h3><div class="ar-state"><span data-ar-progress>'+n+' of 10 reflections written</span><span data-ar-finished>'+E(done?'Saved '+done.slice(0,10):'In your own time')+'</span></div><progress class="ar-progress" max="10" value="'+n+'"></progress>'+legacy+questions+'</section>'+
+ fold('crossing','🌒 Crossing into '+(y+1),'',crossing,open)+
+ '<small data-ar-status role="status" aria-live="polite">Your writing saves as you type.</small>'+
+ action(done?'Save reflection again':'Save my '+y+' reflection','arFinish()',false)+
+ fold('letter','💌 A Letter Across Time','Revisit '+dateLabel(reviewDate(y)),letter,open);
+}
+function html(d){const y=yearFor(d);return '<details class="ar-ritual ar-annual-section" id="ar-ritual" data-ar-year="'+y+'"><summary>🌙 Year at the Crossroads<small>Annual Intentions &amp; Reflections · '+y+'</small></summary><div class="ar-body">'+body(d,y)+'</div></details>'}
 function root(){return document.getElementById('ar-ritual')}
-function update(){const el=root();if(!el)return;const d=cosmicRead(),y=yearFor(d);el.dataset.arYear=y;el.querySelector('.ar-body').innerHTML=body(d,y);el.querySelector('summary small').textContent=y+' reflection · '+(y+1)+' intention';el.open=true;}
-window.arYear=y=>{if(!validYear(y))return;if(root()?.dataset.arUnsaved==='true'){root().querySelector('.ar-year select').value=yearFor(cosmicRead());return mlmrToast('Your writing has not saved. Try editing again before switching years.');}pickedYear=+y;step=0;update()};
-window.arStep=n=>{if(!Number.isInteger(n)||n<0||n>11)return;if(root()?.dataset.arUnsaved==='true'){root().querySelector('.ar-navtop select').value=step;return mlmrToast('Your writing has not saved. Try editing again before switching questions.');}step=n;update()};
+function openFolds(el){return new Set([...el.querySelectorAll('details[data-ar-fold][open]')].map(x=>x.dataset.arFold))}
+function update(open){const el=root();if(!el)return;const d=cosmicRead(),y=yearFor(d);open=open||openFolds(el);el.dataset.arYear=y;el.querySelector('.ar-body').innerHTML=body(d,y,open);el.querySelector('summary small').textContent='Annual Intentions & Reflections · '+y;el.open=true;}
+function unsaved(){return !!root()?.querySelector('textarea[data-ar-unsaved="true"]')}
+function canContinue(){if(!unsaved())return true;mlmrToast('Your writing has not saved. Keep this page open and try editing again.');return false}
+window.arYear=y=>{if(!validYear(y))return;if(!canContinue()){root().querySelector('.ar-year select').value=yearFor(cosmicRead());return}pickedYear=+y;update(new Set(['opening']))};
 window.arSave=el=>{
- const box=el.closest('.ar-ritual');if(!box)return;const y=+box.dataset.arYear,k=el.dataset.arField,d=cosmicRead();
- try{const r=set(d,y,k,el.value);if(!cosmicWrite(d)){box.dataset.arUnsaved='true';box.querySelector('[data-ar-status]').textContent='Not saved. Keep this page open and check browser storage.';return;}
- box.dataset.arUnsaved='false';const n=completedCount(r);box.querySelector('[data-ar-progress]').textContent=n+' of 10 reflections written';box.querySelector('progress').value=n;box.querySelector('[data-ar-status]').textContent='✓ Saved';}catch(e){mlmrToast(e.message)}
+ const box=el.closest('.ar-ritual');if(!box)return;
+ const y=+box.dataset.arYear,d=cosmicRead(),k=el.dataset.arField,legacy=el.dataset.arAnnualField,status=el.nextElementSibling;
+ try{
+  if(legacy)annualSet(d,y,legacy,el.value);
+  else set(d,y,k,el.value);
+  if(!cosmicWrite(d)){el.dataset.arUnsaved='true';status.textContent='Not saved. Check browser storage.';box.querySelector('[data-ar-status]').textContent='Some writing has not saved.';return}
+  delete el.dataset.arUnsaved;status.textContent='✓ Saved';
+  const r=record(d,y),n=completedCount(r);
+  box.querySelector('[data-ar-progress]').textContent=n+' of 10 reflections written';box.querySelector('progress').value=n;
+  for(let i=0;i<chapters.length;i++){const summary=box.querySelector('[data-ar-fold="chapter'+i+'"] [data-ar-fold-count]');if(summary)summary.textContent=sectionCounts(r,i)}
+  box.querySelector('[data-ar-status]').textContent=unsaved()?'Some writing has not saved.':'✓ Saved';
+  const review=box.querySelector('[data-ar-readback]');if(review)review.innerHTML=readback(d,y);
+  if(legacy)document.querySelectorAll('.cj-period[data-kind="annual"]').forEach(p=>{if(p.dataset.key===annualKey(y)){const t=p.querySelectorAll('textarea')[legacy==='intention'?0:1];if(t)t.value=el.value}});
+ }catch(e){el.dataset.arUnsaved='true';status.textContent='Not saved.';mlmrToast(e.message)}
 };
-window.arFinish=async()=>{if(root()?.dataset.arUnsaved==='true')return mlmrToast('Your writing has not saved. Try editing again.');const y=yearFor(cosmicRead()),d=cosmicRead(),r=record(d,y);
- if(!completedCount(r)&&!closing.some(([k])=>get(r,k).trim()))return mlmrToast('Write a little first. There is no rush.');
+window.arFinish=async()=>{if(!canContinue())return;const d=cosmicRead(),y=yearFor(d),r=record(d,y),a=annualEntry(d,y);
+ if(!completedCount(r)&&!closing.some(([k])=>get(r,k).trim())&&!String(a.reflection||'').trim())return mlmrToast('Write a little reflection first. There is no rush.');
  if(completedCount(r)<10&&!await mlmrConfirm('Save this chapter with unanswered questions? You can return whenever you are ready.'))return;
+ if(!canContinue()||yearFor(cosmicRead())!==y)return;
  const fresh=cosmicRead();set(fresh,y,'finishedAt',now());if(cosmicWrite(fresh)){update();mlmrToast('Your '+y+' chapter is kept. ♡')}
 };
-window.arReviewed=()=>{const d=cosmicRead(),y=yearFor(d);if(!get(record(d,y),'review').trim())return mlmrToast('Write your return reflection first.');set(d,y,'reviewedAt',now());if(cosmicWrite(d)){update();mlmrToast('Reflection revisited. ♡')}};
-window.arUsePromise=async()=>{let d=cosmicRead(),y=yearFor(d),promise=get(record(d,y),'promise').trim(),key=(y+1)+'-01-01';if(!promise)return mlmrToast('Write your promise first.');const prior=d.annualIntentions?.[key]?.intention||'';if(prior.trim()&&prior!==promise&&!await mlmrConfirm('Replace the '+(y+1)+' annual intention with this promise? Your ritual and annual closing reflection will be preserved.'))return;d=cosmicRead();const current=d.annualIntentions?.[key]?.intention||'';if(current!==prior)return mlmrToast('Annual intention changed. Please reopen and try again.');d.annualIntentions||={};d.annualIntentions[key]||={reading:cjAnnual(key)};d.annualIntentions[key].intention=promise;if(cosmicWrite(d)){document.querySelectorAll('.cj-period[data-kind="annual"]').forEach(p=>{if(p.dataset.key===key){const t=p.querySelector('textarea');if(t)t.value=promise}});mlmrToast('Promise saved as your '+(y+1)+' annual intention.')}};
-window.arReminder=()=>{const y=yearFor(cosmicRead()),id=reminderId(y),date=reviewDate(y);
+window.arReviewed=()=>{if(!canContinue())return;const d=cosmicRead(),y=yearFor(d);if(!get(record(d,y),'review').trim())return mlmrToast('Write your return reflection first.');set(d,y,'reviewedAt',now());if(cosmicWrite(d)){update();mlmrToast('Reflection revisited. ♡')}};
+window.arUsePromise=async()=>{if(!canContinue())return;let d=cosmicRead(),y=yearFor(d),promise=get(record(d,y),'promise').trim(),key=annualKey(y+1);if(!promise)return mlmrToast('Write your promise first.');const prior=annualEntry(d,y+1).intention||'';
+ if(prior.trim()&&prior!==promise&&!await mlmrConfirm('Replace the '+(y+1)+' annual intention with this promise? Your reflection and other writing will stay intact.'))return;
+ if(!canContinue()||yearFor(cosmicRead())!==y)return;
+ d=cosmicRead();if((annualEntry(d,y+1).intention||'')!==prior||get(record(d,y),'promise').trim()!==promise)return mlmrToast('The intention or promise changed. Please try again.');
+ annualSet(d,y+1,'intention',promise);
+ if(cosmicWrite(d)){document.querySelectorAll('.cj-period[data-kind="annual"]').forEach(p=>{if(p.dataset.key===key){const t=p.querySelector('textarea');if(t)t.value=promise}});mlmrToast('Promise saved as your '+(y+1)+' annual intention. Select '+(y+1)+' to see it.')}
+};
+window.arReminder=()=>{if(!canContinue())return;const y=yearFor(cosmicRead()),id=reminderId(y),date=reviewDate(y);
  if(reminderExists(y))return mlmrToast('Your review reminder is already on the calendar.');
  const item={id,category:'tasks',title:'🌙 Revisit my '+y+' Year at the Crossroads',details:'Cosmic Corner · Annual Intentions & Reflections. Read your original answers and write a new reflection.',date,time:'',allDay:true,repeat:'none'};
  state.items.push(item);
  try{localStorage.setItem(KEY,JSON.stringify(state));}catch(e){state.items=state.items.filter(x=>x.id!==id);return mlmrToast('Reminder could not be saved. Check storage.')}
  update();mlmrToast('Added to your timeline and to-do list for '+dateLabel(date)+'.');
 };
-window.arOpen=(y)=>{pickedYear=+y;step=11;cosmicOpen('cosmic');const el=root();if(el){el.closest('.ar-annual-section').open=true;el.open=true;el.scrollIntoView({block:'start'})}};
-const baseJournal=cosmicJournal;
-cosmicJournal=function(){
- const old=baseJournal.apply(this,arguments),d=cosmicRead(),doc=new DOMParser().parseFromString(old,'text/html');
- const panel=doc.querySelector('.cj-period[data-kind="annual"]');if(!panel)return old;
- const annual=panel.closest('details')?.parentElement;if(!annual||annual.tagName!=='DETAILS')return old;
- annual.classList.add('ar-annual-section');
- annual.querySelector('summary').insertAdjacentHTML('afterend',html(d));
+window.arOpen=y=>{if(!validYear(y)||!canContinue())return;pickedYear=+y;cosmicOpen('cosmic');const el=root();if(el){update(new Set(['letter','readback']));el.scrollIntoView({block:'start'});const letter=el.querySelector('[data-ar-fold="letter"]');if(letter)letter.scrollIntoView({block:'start'})}};
+function wrapJournal(old,d){
+ const doc=new DOMParser().parseFromString(old,'text/html');
+ const panel=doc.querySelector('.cj-period[data-kind="annual"]');
+ if(!panel)return old;
+ const annual=panel.closest('details')?.parentElement;
+ if(!annual||annual.tagName!=='DETAILS')return old;
+ // Only the annual journal wrapper is replaced. Weekly/monthly entries and all journal stores remain untouched.
+ annual.outerHTML=html(d);
  return doc.body.innerHTML;
-};
+}
+const baseJournal=cosmicJournal;
+cosmicJournal=function(){return wrapJournal(baseJournal.apply(this,arguments),cosmicRead())};
 const baseRow=row;
 row=function(it,date){const h=baseRow.apply(this,arguments),m=/^cosmic-crossroads-review-(\d{4})$/.exec(String(it.id||''));if(!m)return h;return h+'<div class="ar-reminder-open">'+action('Read my '+m[1]+' reflection','arOpen('+m[1]+')')+'</div>'};
 const baseImport=importData;
@@ -8945,9 +9023,9 @@ importData=async function(e){
  await baseImport(e);
  if(regressionImportApproved&&(incoming||old)){const d=cosmicRead();d.annualCrossroads=merge(incoming,old,d.annualCrossroads);cosmicWrite(d);render()}
 };
-window.arTests={prompts,closing,set,get,record,merge,completedCount,reviewDate,body,yearOptions};
-})();
 
+window.arTests={prompts,closing,set,get,record,merge,completedCount,reviewDate,body,yearOptions,opening,readback,annualEntry,annualSet,yearFor,wrapJournal,sectionCounts};
+})();
 </script>
 <script id="queen-boxlunch">
 /* BoxLunch Rewards — certificates and conditional coupons are not cash or gift-card balances. */
