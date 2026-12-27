@@ -448,6 +448,21 @@ function sectionListFor(date,cat){let a=sectionItemsAt(date,cat);return a.length
 function ensureRollover(){state.itemSkips=state.itemSkips||{};state.rolloverStart=state.rolloverStart||iso(new Date());save()}
 function itemSkipped(it,date){return !!(state.itemSkips||{})[checkKey(it,date)]}
 function itemHidden(it,date){return !!(state.itemHiddenDates||{})[checkKey(it,date)]}
+// Apply Danielle's requested one-date cancellations to the verified lesson series only.
+// Store the applied dates on the actual record (included in backups) so Restore day remains effective.
+function applyNicholasDbatDateExceptions(){
+ const it=state.items.find(x=>x.id==='family-1797385399294-jebky'&&x.category==='family'&&x.familyMemberId==='nicholas'&&String(x.title||'').toLowerCase().replace(/[^a-z]/g,'')==='dbat'&&x.repeat==='biweekly');
+ if(!it)return false;
+ const applied=new Set(Array.isArray(it.familyDateExceptionsApplied)?it.familyDateExceptionsApplied:[]);
+ let changed=false;
+ for(const date of ['2027-01-09','2027-02-20']){
+  if(applied.has(date)||!occurs(it,date))continue;
+  state.itemHiddenDates=state.itemHiddenDates||{};
+  state.itemHiddenDates[checkKey(it,date)]=true;applied.add(date);changed=true;
+ }
+ if(changed){it.familyDateExceptionsApplied=[...applied];save()}
+ return changed;
+}
 async function hideItemDay(id,date){const it=state.items.find(x=>x.id===id);if(!it)return;if(!await mlmrConfirm('Remove “'+it.title+'” from '+dateLabel(date)+' only? Future occurrences will stay scheduled.'))return;state.itemHiddenDates=state.itemHiddenDates||{};state.itemHiddenDates[checkKey(it,date)]=true;save();render();mlmrToast('Removed for this day only. Future dates are unchanged.')}
 function restoreItemDay(id,date){const k=id+'|'+date;if(state.itemHiddenDates)delete state.itemHiddenDates[k];save();render();mlmrToast('Restored to this day.')}
 function hiddenItemsFor(date){return state.items.filter(it=>occurs(it,date)&&itemHidden(it,date)&&!horseLegacyTask(it))}
@@ -1214,7 +1229,7 @@ function repairHouseholdDuplicateSaves(){
  if(!remove.size)return false;
  state.items=state.items.filter(it=>!remove.has(it.id));save();return true;
 }
-function render(){repairHouseholdDuplicateSaves();const openPlans=new Set(Array.from(document.querySelectorAll(".ps-plan-card[open]"),el=>el.dataset.planId));const weekWasOpen=view==='dashboard'&&document.getElementById('dashboardWeekOverview')?.open;const weekScroll=weekWasOpen?window.scrollY:0;syncPetCareDueTasks();syncPetScheduleToJournals();if(view==='tasks'&&period==='day')period='week';showQuote();renderAdventureCountdown();renderNav();document.getElementById('app').innerHTML='<div class="glow-wrap" data-glow="'+escapeHtml(view)+'">'+(view==='dashboard'?jarDashboard():view==='words'?'':glowBanner())+(view==='dashboard'?dashboard():view==='words'?wordsPage():section())+(view==='dashboard'||view==='words'?'':attachmentsPanel())+'</div>'+'<p class="footer"><button class="btn secondary" onclick="openSettings()">⚙️ Backups & settings</button><br>My Life, My Rules · Private browser storage · Export backups regularly</p>';document.querySelectorAll(".ps-plan-card").forEach(el=>{if(openPlans.has(el.dataset.planId))el.open=true});if(weekWasOpen){const week=document.getElementById('dashboardWeekOverview');if(week){week.open=true;window.scrollTo(0,weekScroll)}}}
+function render(){applyNicholasDbatDateExceptions();repairHouseholdDuplicateSaves();const openPlans=new Set(Array.from(document.querySelectorAll(".ps-plan-card[open]"),el=>el.dataset.planId));const weekWasOpen=view==='dashboard'&&document.getElementById('dashboardWeekOverview')?.open;const weekScroll=weekWasOpen?window.scrollY:0;syncPetCareDueTasks();syncPetScheduleToJournals();if(view==='tasks'&&period==='day')period='week';showQuote();renderAdventureCountdown();renderNav();document.getElementById('app').innerHTML='<div class="glow-wrap" data-glow="'+escapeHtml(view)+'">'+(view==='dashboard'?jarDashboard():view==='words'?'':glowBanner())+(view==='dashboard'?dashboard():view==='words'?wordsPage():section())+(view==='dashboard'||view==='words'?'':attachmentsPanel())+'</div>'+'<p class="footer"><button class="btn secondary" onclick="openSettings()">⚙️ Backups & settings</button><br>My Life, My Rules · Private browser storage · Export backups regularly</p>';document.querySelectorAll(".ps-plan-card").forEach(el=>{if(openPlans.has(el.dataset.planId))el.open=true});if(weekWasOpen){const week=document.getElementById('dashboardWeekOverview');if(week){week.open=true;window.scrollTo(0,weekScroll)}}}
 function openEditor(cat='schedule',id=null){if(state.items.find(x=>x.id===id)?.magicBridge){alert('Edit linked Disney plans in Wishes, Whips & Wonder.');return;}let linked=id&&state.items.find(x=>x.id===id);if(linked?.familyMemberId&&linked.category==='family'&&linked.familySection){view='family';familyGo(linked.familyMemberId,linked.familySection);familyOpenRecord(linked.familySection,id);return}if(linked?.workRecordId){let w=workRead().find(x=>x.id===linked.workRecordId);if(w){view='work';workArea=w.area;workPane=w.type;render();workEdit(w.id);return}}editing=id;let it=id?state.items.find(x=>x.id===id):null;let f=document.getElementById('entryForm');f.reset();document.getElementById('catField').innerHTML=SECTIONS.map(x=>`<option value="${x[0]}">${x[1]} ${x[2]}</option>`).join('');document.getElementById('catField').onchange=()=>{document.getElementById('petAssignmentLabel').hidden=f.elements.category.value!=='pets'};f.elements.category.value=it?.category||cat;document.getElementById('petAssignmentLabel').hidden=f.elements.category.value!=='pets';const assigned=petIds(it||{});f.querySelectorAll('[name="petAnimals"]').forEach(box=>box.checked=assigned.includes(box.value));petCareCategoryOptions(it?.petCareCategory||'');f.elements.title.value=it?.title||'';f.elements.date.value=it?.date||selected;f.elements.time.value=it?.time||'';calendarSetTiming(f,it);f.elements.details.value=it?.details||'';f.dataset.workoutImageId=it?.workoutImageId||scheduledWorkoutId(it||{});f.elements.repeat.value=it?.repeat||'none';f.elements.endDate.value=it?.endDate||'';f.elements.repeatMonths.value=it?.repeatMonths||4;toggleCustomMonths();document.getElementById('editorTitle').textContent=it?'Edit item':'Add item';document.getElementById('deleteEntry').hidden=!it;document.getElementById('editor').showModal()}
 function toggleCustomMonths(){document.getElementById('customMonthsLabel').hidden=document.getElementById('entryForm').elements.repeat.value!=='customMonths'}
 function closeEditor(){document.getElementById('editor').close()}
@@ -5008,7 +5023,31 @@ const royalRenderKeep=render;render=function(...args){let page=document.querySel
 .compact-wallet.royal-door{padding:10px 12px}.compact-wallet.royal-door :is(b,small,strong){margin:2px 0;line-height:1.2}.compact-wallet.royal-door strong{font-size:1.3rem}.family-upcoming{border-left:4px solid #47969b;padding:12px;margin:8px 0;border-radius:12px}.family-magic{background:linear-gradient(135deg,#302341,#655080)!important;color:#fff!important;padding:12px;border-radius:12px}.family-magic .muted,.family-magic p{color:#f4d9a3!important}.royal-meta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}.royal-meta>div,.royal-treasury{background:var(--event-bg,#493653);color:#fff;border:1px solid #c9a66a;border-radius:14px;padding:12px;overflow-wrap:anywhere}.royal-meta small,.royal-treasury small{display:block;color:#f4d9a3}.royal-treasury progress{width:100%;accent-color:#d9b76f}.royal-page .royal-event .royal-modules>details{background:var(--event-bg,#493653);color:white;border:1px solid #c9a66a}.royal-page .royal-event .royal-modules>details>summary{color:#f4d9a3}.royal-page .royal-event .royal-modules>details>summary small{display:block;color:#fff;font-weight:400}.royal-door.autumn{background:linear-gradient(135deg,#43273e,#a45b30)}.royal-door.rose{background:linear-gradient(135deg,#66334f,#a45d78)}
 </style><script>
 function bridgeNicholas(a){return String(a.record?.who??a.who??'').split(/\s*(?:&|,|\+)\s*/).some(n=>n.trim().toLowerCase()==='nicholas')}
-function familyUpcoming(id){let today=iso(new Date()),all=state.items.filter(x=>x.familyMemberId===id&&x.date>=today),seen=new Set();return all.filter(x=>{if(!x.magicBridge||x.bridgeKey){if(x.id==='family-1795566483935-ey2q4'&&all.some(y=>y.magicBridge&&!y.bridgeKey&&y.date===x.date&&y.details===x.title))return false;return true;}if(seen.has(x.bridgeAdventure))return false;seen.add(x.bridgeAdventure);return true}).sort((a,b)=>a.date.localeCompare(b.date)||String(a.time||'').localeCompare(String(b.time||'')))}
+function familyUpcoming(id,today=iso(new Date())){
+ // Expand only the display rows, not the stored recurring records. Use the same
+ // occurrence and per-date hiding rules as Life Tasks and the main timeline.
+ const horizon=plus(today,89),all=[],seen=new Set();
+ for(const it of state.items){
+  if(it.familyMemberId!==id||!/^\d{4}-\d{2}-\d{2}$/.test(it.date||''))continue;
+  const add=date=>{if(occurs(it,date)&&!itemHidden(it,date))all.push({...it,date})};
+  if(!it.repeat||it.repeat==='none'){
+   if(it.date>=today)add(it.date);
+   continue;
+  }
+  // Retain a distant future series' original start, as in the existing dashboard.
+  if(it.date>horizon){add(it.date);continue}
+  const last=it.endDate&&it.endDate<horizon?it.endDate:horizon;
+  for(let date=it.date>today?it.date:today;date<=last;date=plus(date,1))add(date);
+ }
+ return all.filter(x=>{
+  if(!x.magicBridge||x.bridgeKey){
+   if(x.id==='family-1795566483935-ey2q4'&&all.some(y=>y.magicBridge&&!y.bridgeKey&&y.date===x.date&&y.details===x.title))return false;
+   return true;
+  }
+  if(seen.has(x.bridgeAdventure))return false;
+  seen.add(x.bridgeAdventure);return true;
+ }).sort((a,b)=>a.date.localeCompare(b.date)||String(a.time||'').localeCompare(String(b.time||'')));
+}
 function royalTheme(t){return /christmas/i.test(t)?'emerald':/halloween|autumn/i.test(t)?'autumn':/birthday|valentine/i.test(t)?'rose':''}
 function royalTagline(t){return /christmas/i.test(t)?'Making spirits bright. Keeping receipts, too.':/birthday/i.test(t)?'Another year of reigning beautifully.':'Champagne taste. Spreadsheet discipline.'}
 function royalDressEvent(el,e,d){let theme=royalTheme(e.theme),bg=theme==='emerald'?'#214b40':theme==='autumn'?'#633c32':theme==='rose'?'#713c58':'#493653';el.style.setProperty('--event-bg',bg);let ps=[...el.querySelectorAll(':scope > p')];ps.forEach(p=>p.remove());let meta=d.createElement('div');meta.className='royal-meta';let time=e.allDay?'All day':e.time?new Date('2000-01-01T'+e.time).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}):'Not set';meta.innerHTML=[['The big day',a34pretty(e.date)],['Let the festivities begin',time],['The royal residence',e.location||'To be decided'],['The guest list',(()=>{let c=rxCounts(rxMigrate(e));return `${c.accepted} attending · ${c.pending} pending · ${c.declined} declined · ${c.total} invited`})()],['The occasion',e.kind||e.theme||'Celebration']].map(([k,v])=>`<div><small>${rxE(k)}</small><b>${rxE(v)}</b></div>`).join('');let est=nutritionRead().groceries.filter(x=>x.celebrationId===e.id).reduce((a,x)=>a+(+x.cost||0),0),budget=+e.budget||0;let treasury=d.createElement('div');treasury.className='royal-treasury';treasury.innerHTML=`<small>THE ROYAL TREASURY</small><h3>${rxM(budget)} budget</h3><progress max="${budget||1}" value="${Math.min(est,budget)}"></progress><p>${rxM(est)} estimated · ${rxM(budget-est)} remaining</p>`;el.firstElementChild.after(meta,treasury);let labels=[['💌 VIP List','Good company only'],['🍽️ Royal Table','Feed them like royalty'],['✨ Vision Board','Set the scene'],['🛒 Shopping Edit','Buy with intention'],['📋 Master Plan','Chaos is not invited'],['📖 Afterglow','Keep the memories'],['🕰️ The Main Event','Make every moment count'],['💰 Royal Purse','Keep the receipts']];[...el.querySelectorAll('.royal-modules>details>summary')].forEach((m,i)=>{if(labels[i])m.innerHTML=labels[i][0]+'<small>'+labels[i][1]+'</small>'})}
