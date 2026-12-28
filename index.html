@@ -1703,7 +1703,7 @@ function financeYtdHtml(){
  return `<section class="card finance-section" id="finance-ytd"><div class="sectionline"><h3>📊 ${year} Year-to-date totals</h3><button class="btn secondary" onclick="financeNavigate('home')">Close ✕</button></div><div class="toolbar"><button class="btn ${financeYtdMode==='posted'?'':'secondary'}" onclick="financeYtdModeSet('posted')">Received / paid</button><button class="btn ${financeYtdMode==='planned'?'':'secondary'}" onclick="financeYtdModeSet('planned')">Scheduled / projected</button></div><p class="muted">${financeYtdMode==='posted'?'Only transactions you have checked as received or paid are included.':'Includes scheduled entries through December 31, including those not yet received or paid.'} Select a month in the dashboard to change the reporting year.</p><div class="finance-grid">${`<div class="finance-metric"><small>Deposits</small><strong class="b64-money">${fmMoney(deposits)}</strong><small>Household income</small></div><div class="finance-metric"><small>Withdrawals</small><strong class="b64-money">${fmMoney(withdrawals)}</strong><small>FGCU + bills + random spending</small></div><div class="finance-metric"><small>Net budget</small><strong class="b64-money">${fmMoney(deposits-withdrawals+credits)}</strong><small>After FGCU credits, excluding savings transfers</small></div><div class="finance-metric"><small>Net savings movement</small><strong class="b64-money">${fmMoney(toSavings-fromSavings)}</strong><small>To savings minus from savings</small></div>`}</div><h3>Deposits</h3>${item('Income deposits',deposits)}<h3>Withdrawals by category</h3>${item('FGCU',fgcu,'Before financial aid credits')}${item('Bills',bills)}${item('Random spending',spending)}${item('Total withdrawals',withdrawals)}<h3>FGCU credits</h3>${item('Financial aid / scholarship credits',credits,'Offsets education costs; not counted as household deposits')}<h3>Savings transfers</h3>${item('Checking → savings',toSavings)}${item('Savings → checking',fromSavings)}${item('Net transferred into savings',toSavings-fromSavings)}<p class="muted">Transfers are displayed separately because moving money between your accounts is not an expense. Entries marked “Both” under FGCU are counted once.</p></section>`;
 }
 let fmHistoryOpen=false;
-function fmRestoreSkipped(key){const f=financeRead(),o=f.occurrences[key];if(!o?.skipped)return;if(o.subRescheduledTo)return mlmrToast('This skipped delivery was replaced by '+o.subRescheduledTo+'. Change the next delivery in Automatic delivery schedules instead.');delete o.skipped;if(!Object.keys(o).length)delete f.occurrences[key];if(financeWrite(f))render()}
+function fmRestoreSkipped(key){const f=financeRead(),o=f.occurrences[key];if(!o?.skipped)return;if(o.subRescheduledTo)return mlmrToast('This skipped delivery was replaced by '+o.subRescheduledTo+'. Change the next delivery in Subscriptions & Autoships instead.');delete o.skipped;if(!Object.keys(o).length)delete f.occurrences[key];if(financeWrite(f))render()}
 // A deleted generated estimate may have left a perfectly valid recorded receipt
 // with no checking row. Repair only the banking leg, after explicit review.
 function splitRepairDate(d){return typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&iso(parse(d))===d}
@@ -5026,7 +5026,7 @@ async function rc2Assign(key){let f=financeRead(),e=f.entries.find(e=>e.id===key
 function rc2Button(label,fn,id){return `<button class="btn secondary" data-rcid="${escapeHtml(id)}" onclick="${fn}(this.dataset.rcid)">${label}</button>`}
 function rc2Row(i){return wmItem(i)+(i.linkedKey&&!rc2Auto(i)&&!rc2LinkedStore(i,financeRead())?rc2Button('Assign store','rc2Assign',i.linkedKey):'')}
 function rc2Trip(e,x){let a=rsFRemoved(e,x.groceries);return `<div class="rc2-trip"><b>${escapeHtml(e.date)} · ${fmMoney(e.amount)}</b><p class="muted">Original ${fmMoney(e.rsOriginal)} · Not needed ${fmMoney(a.skipped)} · Deferred ${fmMoney(a.later)}</p><div class="rc2-actions">${rc2Button('Review items','rsEditTrip',e.id)}${e.rsAuto?rc2Button(e.rsStoreSkipped?'Restore trip':'Skip trip','rsSkipStore',e.id):''}${e.rsStoreSkipped?'':rc2Button('Checkout','rsCheckout',e.id)}${rc2Button('Cancel estimate','rsCancel',e.id)}${e.rsStoreSkipped||e.rsDeferred?.length?rc2Button('Reschedule','rsGReschedule',e.id):''}</div></div>`}
-rsDashboard=function(items,x){let f=financeRead(),p=rsProfiles(x),pending=f.entries.filter(e=>rsPending(e,f)&&e.rsItems.length),auto=items.filter(rc2Auto),normal=items.filter(i=>!rc2Auto(i)&&i.kind!=='errand'),groups=new Map(p.map(s=>[s,[]])),other=[];for(let i of normal){let s=i.linkedKey?rc2LinkedStore(i,f):rsStore(i,p);if(s&&s!=='Unassigned Items'){if(!groups.has(s))groups.set(s,[]);groups.get(s).push(i)}else other.push(i)}for(let e of pending)if(!groups.has(e.rsStore))groups.set(e.rsStore,[]);let active=[],idle=[],icons=['🥬','🛒','🎯','💎','🐾','📦','🐴','🟡','💊'];for(let [s,a] of groups){let trips=pending.filter(e=>rsNorm(e.rsStore)===rsNorm(s)),budget=rc2Budget(f,s),linked=a.filter(i=>i.linkedKey),list=a.filter(i=>!i.linkedKey),icon=icons[p.indexOf(s)]||'🛍️',isActive=a.length||trips.length;let body=`<details class="wm-group rc2-store" data-wm-key="rc2-${escapeHtml(s)}"><summary><span class="rc2-icon">${icon}</span><span>${escapeHtml(s)}<small>${isActive?a.length+' shopping item'+(a.length===1?'':'s')+(linked.length?' · '+linked.length+' budgeted':''):'Browse store'}</small></span></summary>${linked.length?'<p class="muted">Already budgeted · existing transactions</p>'+linked.map(rc2Row).join(''):''}${budget.length?'<p class="muted">Existing linked purchases are already budgeted.</p>':''}${list.map(rc2Row).join('')}${trips.map(e=>rc2Trip(e,x)).join('')}<div class="rc2-actions">${rc2Button('+ Add item','rsAddItem',s)}${list.some(i=>rsEligible(i,f))?rc2Button('Prepare trip','rsPrepare',s):''}</div></details>`;(isActive?active:idle).push(body)}let section=(label,a)=>`<details class="wm-group rc2-section"><summary>${label} · ${a.length}</summary>${a.map(rc2Row).join('')||'<p class="muted">Nothing pending.</p>'}</details>`;return `<div class="rc2-hero"><small>MY LIFE, MY RULES</small><h3>The Royal Shopping District</h3><p>Shop with purpose. Spend with power.</p><div class="rc2-stats"><div><b>${active.length}</b><small>Active stores</small></div><div><b>${fmMoney(rsEstimate(pending.map(e=>({cost:e.amount}))))}</b><small>Grouped estimates only</small></div></div></div><h4>🛍️ Active stores</h4>${active.join('')||'<p class="muted">No active store lists.</p>'}<details class="wm-group rc2-section"><summary>🏬 Browse favorite stores · ${idle.length}</summary><div class="rc2-grid">${idle.join('')}</div></details>${section('📦 Automatic deliveries · individually billed',auto)}${typeof subAutomaticSchedulesHtml==="function"?subAutomaticSchedulesHtml(f):""}${section('📅 Errands & services',items.filter(i=>i.kind==='errand'&&!rc2Auto(i)))}${section('📋 Unassigned shopping',other.filter(i=>!i.linkedKey))}${section('🔗 Other linked expenses · already budgeted',other.filter(i=>i.linkedKey))}`};
+rsDashboard=function(items,x){let f=financeRead(),p=rsProfiles(x),pending=f.entries.filter(e=>rsPending(e,f)&&e.rsItems.length),auto=items.filter(rc2Auto),normal=items.filter(i=>!rc2Auto(i)&&i.kind!=='errand'),groups=new Map(p.map(s=>[s,[]])),other=[];for(let i of normal){let s=i.linkedKey?rc2LinkedStore(i,f):rsStore(i,p);if(s&&s!=='Unassigned Items'){if(!groups.has(s))groups.set(s,[]);groups.get(s).push(i)}else other.push(i)}for(let e of pending)if(!groups.has(e.rsStore))groups.set(e.rsStore,[]);let active=[],idle=[],icons=['🥬','🛒','🎯','💎','🐾','📦','🐴','🟡','💊'];for(let [s,a] of groups){let trips=pending.filter(e=>rsNorm(e.rsStore)===rsNorm(s)),budget=rc2Budget(f,s),linked=a.filter(i=>i.linkedKey),list=a.filter(i=>!i.linkedKey),icon=icons[p.indexOf(s)]||'🛍️',isActive=a.length||trips.length;let body=`<details class="wm-group rc2-store" data-wm-key="rc2-${escapeHtml(s)}"><summary><span class="rc2-icon">${icon}</span><span>${escapeHtml(s)}<small>${isActive?a.length+' shopping item'+(a.length===1?'':'s')+(linked.length?' · '+linked.length+' budgeted':''):'Browse store'}</small></span></summary>${linked.length?'<p class="muted">Already budgeted · existing transactions</p>'+linked.map(rc2Row).join(''):''}${budget.length?'<p class="muted">Existing linked purchases are already budgeted.</p>':''}${list.map(rc2Row).join('')}${trips.map(e=>rc2Trip(e,x)).join('')}<div class="rc2-actions">${rc2Button('+ Add item','rsAddItem',s)}${list.some(i=>rsEligible(i,f))?rc2Button('Prepare trip','rsPrepare',s):''}</div></details>`;(isActive?active:idle).push(body)}let section=(label,a)=>`<details class="wm-group rc2-section"><summary>${label} · ${a.length}</summary>${a.map(rc2Row).join('')||'<p class="muted">Nothing pending.</p>'}</details>`;return `<div class="rc2-hero"><small>MY LIFE, MY RULES</small><h3>The Royal Shopping District</h3><p>Shop with purpose. Spend with power.</p><div class="rc2-stats"><div><b>${active.length}</b><small>Active stores</small></div><div><b>${fmMoney(rsEstimate(pending.map(e=>({cost:e.amount}))))}</b><small>Grouped estimates only</small></div></div></div><h4>🛍️ Active stores</h4>${active.join('')||'<p class="muted">No active store lists.</p>'}<details class="wm-group rc2-section"><summary>🏬 Browse favorite stores · ${idle.length}</summary><div class="rc2-grid">${idle.join('')}</div></details>${typeof subUnifiedSchedulesHtml==='function'?subUnifiedSchedulesHtml(f,auto,x):section('📦 Subscriptions & Autoships',auto)}${section('📅 Errands & services',items.filter(i=>i.kind==='errand'&&!rc2Auto(i)))}${section('📋 Unassigned shopping',other.filter(i=>!i.linkedKey))}${section('🔗 Other linked expenses · already budgeted',other.filter(i=>i.linkedKey))}`};
 
 </script><style>.rc2-hero{padding:16px;border-radius:18px;background:linear-gradient(135deg,#30263d,#175b68);color:#fff;text-align:center;margin:12px 0}.rc2-hero h3{color:#fff;margin:8px 0}.rc2-hero p{color:#b9f0ed}.rc2-stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}.rc2-stats>div{background:#ffffff19;border-radius:12px;padding:10px}.rc2-stats b,.rc2-stats small{display:block;color:#fff}.rc2-store{margin:8px 0!important;min-width:0}.rc2-store summary{display:flex;align-items:center;gap:10px;overflow-wrap:anywhere}.rc2-store summary small{display:block;font-weight:400}.rc2-icon{font-size:24px}.rc2-actions{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.rc2-trip{border-top:1px solid #91a6ad;padding:10px 0}.rc2-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.rc2-grid .rc2-store[open]{grid-column:1/-1}.rc2-section{margin:10px 0}</style>
 <script id="royal-rc3">
@@ -9820,15 +9820,94 @@ function subNextDelivery(f,e,today=iso(new Date())){
 function subLatestSkipped(f,e){
  return Object.entries(f.occurrences||{}).filter(([k,o])=>k.startsWith(e.id+'|')&&o.skipped&&!o.subRescheduledTo&&!f.statuses[k]).map(([k])=>k.slice(e.id.length+1)).sort().reverse().find(d=>!Object.entries(f.statuses||{}).some(([k,paid])=>paid&&k.startsWith(e.id+'|')&&k.slice(e.id.length+1)>d))||'';
 }
-function subAutomaticSchedulesHtml(f=financeRead()){
- const today=iso(new Date()),rows=f.entries.filter(subAutoEligible).map(e=>({e,next:subNextDelivery(f,e,today),skip:subLatestSkipped(f,e),view:fmScheduleView(e,today)})).filter(x=>(!x.e.retiredAfter||x.e.retiredAfter>=today)&&(!x.view.endDate||x.view.endDate>=today));
- if(!rows.length)return '';
- rows.sort((a,b)=>Number(!!b.skip)-Number(!!a.skip)||a.e.title.localeCompare(b.e.title));
- return '<details class="wm-group rc2-section" data-wm-key="automatic-delivery-schedules"'+(rows.some(x=>x.skip)?' open':'')+'><summary>📅 Automatic delivery schedules · '+rows.length+'</summary><p class="muted">Manage the next shipment even when it is outside this shopping view or was skipped. Dates are for QueenOS forecasts only.</p>'+rows.map(({e,next,skip})=>{
-  const from=skip&&(!next||skip<=next.date)?skip:next?.date||'',view=fmScheduleView(e,from||today),freq=view.frequency==='everymonths'?'Every '+view.months+' months':view.frequency==='everyweeks'?'Every '+view.weeks+' weeks':view.frequency;
-  return '<div class="ps-month-card"><b>'+escapeHtml(e.title)+'</b><div>'+escapeHtml(freq)+' · '+fmMoney(fmScheduledAmount(e,from||today))+'</div>'+(skip?'<p>Skipped: '+escapeHtml(skip)+'</p>':'')+'<p>'+(next?'Next scheduled: '+escapeHtml(next.posting):'No upcoming shipment in forecast')+'</p><button class="btn secondary" data-subid="'+escapeHtml(e.id)+'" data-subdate="'+escapeHtml(from)+'" onclick="subSetNextDelivery(this.dataset.subid,this.dataset.subdate)">Set next delivery</button></div>';
- }).join('')+'</details>';
+
+// One card per recurring subscription; visible deliveries are grouped with that card.
+// Non-recurring automatic shopping items keep their original shopping controls.
+function subUiButton(label,action,id,date='',primary=false){
+ return '<button class="btn'+(primary?'':' secondary')+'" data-subid="'+escapeHtml(id)+'" data-subdate="'+escapeHtml(date)+'" onclick="'+action+'(this.dataset.subid,this.dataset.subdate)">'+escapeHtml(label)+'</button>';
 }
+function subUiDate(d){return d?fmDisplayDate(d):'Not scheduled';}
+function subUiFrequency(view){const n=view.frequency;return n==='everymonths'?'Every '+(Number(view.months)||1)+' months':n==='everyweeks'?'Every '+(Number(view.weeks)||1)+' weeks':n==='semimonthly'?'Twice monthly':n==='biweekly'?'Every 2 weeks':n==='fixed'?'Fixed installments':n.charAt(0).toUpperCase()+n.slice(1);}
+function subShipmentRecord(f,e,date,receipts){
+ const key=e.id+'|'+date,o=f.occurrences[key]||{},receipt=receipts.get(key);
+ const paid=!!f.statuses[key],pending=!paid&&!o.skipped&&(!!o.receiptBankPending||fmBankReceipt(receipt,key));
+ return {date,key,posting:o.postingDate||date,amount:Number(o.amount??fmScheduledAmount(e,date)),skipped:!!o.skipped,paid,pending,rescheduled:o.subRescheduledTo||'',receipt};
+}
+function subDeliveryHistory(f,e,receipts){
+ const dates=new Set([...Object.keys(f.statuses||{}).filter(k=>f.statuses[k]&&k.startsWith(e.id+'|')).map(k=>k.slice(e.id.length+1)),...Object.entries(f.occurrences||{}).filter(([k,o])=>k.startsWith(e.id+'|')&&(o.skipped||o.receiptBankPending)).map(([k])=>k.slice(e.id.length+1)),...Array.from(receipts.keys()).filter(k=>k.startsWith(e.id+'|')&&fmBankReceipt(receipts.get(k),k)).map(k=>k.slice(e.id.length+1))]);
+ return Array.from(dates).filter(subValidDate).map(d=>subShipmentRecord(f,e,d,receipts)).filter(r=>r.paid||r.skipped||r.pending).sort((a,b)=>b.posting.localeCompare(a.posting));
+}
+function subUiHistory(f,e,receipts){
+ const rows=subDeliveryHistory(f,e,receipts);
+ return '<details class="sub-delivery-history" data-wm-key="sub-history-'+escapeHtml(e.id)+'"><summary>Delivery history · '+rows.length+'</summary>'+(rows.length?rows.map(r=>{
+  const status=r.skipped?'Skipped · planned '+fmMoney(r.amount):r.paid?'Recorded · '+fmMoney(r.amount):'Bank payment pending · '+fmMoney(r.amount);
+  const restore=r.skipped&&!r.rescheduled&&fmOccurrences(e,r.date.slice(0,7)).includes(r.date);
+  return '<div class="sub-history-row"><b>'+escapeHtml(subUiDate(r.posting))+'</b><div>'+escapeHtml(status)+'</div>'+(r.rescheduled?'<small>Next date was changed to '+escapeHtml(subUiDate(r.rescheduled))+'</small>':'')+(restore?subUiButton('Restore delivery','subRestoreShipment',e.id,r.date):r.pending?subUiButton('Review payment clearance','subReviewShipmentPayment',e.id,r.date):'')+'</div>';
+ }).join(''):'<p class="muted">No recorded or skipped deliveries yet.</p>')+'</details>';
+}
+function subUiDelivery(f,e,r,caption){
+ return '<div class="sub-shipment-row"><div><b>'+escapeHtml(caption)+'</b><small>'+escapeHtml(subUiDate(r.posting))+' · '+fmMoney(r.amount)+'</small></div><div class="sub-actions">'+subUiButton('Record payment','subRecordShipment',e.id,r.date,true)+subUiButton('Skip','subSkipShipment',e.id,r.date)+'</div></div>';
+}
+function subUnifiedSchedulesHtml(f=financeRead(),auto=[],shopping=nutritionRead()){
+ const today=iso(new Date()),receipts=fmPurchaseReceiptMap(shopping.shoppingHistory),active=f.entries.filter(subAutoEligible).map(e=>({e,next:subNextDelivery(f,e,today),skip:subLatestSkipped(f,e),view:fmScheduleView(e,today)})).filter(x=>(!x.e.retiredAfter||x.e.retiredAfter>=today)&&(!x.view.endDate||x.view.endDate>=today));
+ const ids=new Set(active.map(x=>x.e.id)),visible=new Map(),outside=[];
+ for(const i of auto){
+   const id=i.linkedKey?.slice(0,i.linkedKey.lastIndexOf('|'));
+   if(id&&ids.has(id)){if(!visible.has(id))visible.set(id,[]);if(!visible.get(id).some(j=>j.linkedKey===i.linkedKey))visible.get(id).push(i)}
+   else if(!outside.some(j=>j.id===i.id))outside.push(i);
+ }
+ active.sort((a,b)=>Number(!!b.skip)-Number(!!a.skip)||(a.next?.posting||'9999').localeCompare(b.next?.posting||'9999')||a.e.title.localeCompare(b.e.title));
+ const cards=active.map(({e,next,skip})=>{
+   const source=skip&&(!next||skip<=next.date)?skip:next?.date||'',basis=next?.date||source||today,view=fmScheduleView(e,basis),amount=fmScheduledAmount(e,basis);
+   const dateSet=new Set((visible.get(e.id)||[]).map(i=>i.linkedKey.slice(e.id.length+1)));
+   if(next)dateSet.add(next.date);
+   const pending=Array.from(dateSet).filter(subValidDate).map(d=>subShipmentRecord(f,e,d,receipts)).filter(r=>!r.paid&&!r.skipped&&!r.pending).sort((a,b)=>a.posting.localeCompare(b.posting));
+   const actualNext=pending.find(r=>r.date===next?.date),displayAmount=actualNext?.amount??amount;
+   const meta=next?'Next: '+subUiDate(next.posting)+' · '+fmMoney(displayAmount):'No upcoming delivery';
+   const regular=subAt(e,basis),products=regular?.items?.filter(i=>i.include!==false)||[];
+   const skipped=skip?'<div class="sub-skipped">Skipped '+escapeHtml(subUiDate(skip))+' — choose the next delivery date below.</div>':'';
+   const actions=subUiButton('Set next delivery','subSetNextDelivery',e.id,source)+subUiButton('Edit products & quantities','subEditShipmentProducts',e.id,basis)+subUiButton('Adjust frequency','subEditShipmentFrequency',e.id,basis)+(next?subUiButton('Shopping settings','subShoppingSettings',e.id,next.date):'');
+   return '<details class="sub-schedule-card" data-wm-key="sub-card-'+escapeHtml(e.id)+'"'+(skip?' open':'')+'><summary><span><b>'+escapeHtml(e.title)+'</b><small>'+escapeHtml(meta)+'</small></span></summary><div class="sub-schedule-content"><p class="muted">'+escapeHtml(subUiFrequency(view))+(products.length?' · '+products.length+' item'+(products.length===1?'':'s'):'')+'</p>'+skipped+(pending.length?pending.map(r=>subUiDelivery(f,e,r,r.date===next?.date?'Next scheduled delivery':'Scheduled delivery')).join(''):'<p class="muted">No unpaid delivery available.</p>')+'<div class="sub-actions">'+actions+'</div>'+subUiHistory(f,e,receipts)+'</div></details>';
+ }).join('');
+ const extras=outside.map(i=>rc2Row(i)).join('');
+ return '<details class="wm-group rc2-section sub-unified" data-wm-key="automatic-delivery-schedules"'+(active.some(x=>x.skip)?' open':'')+'><summary>📦 Subscriptions &amp; Autoships · '+(active.length+outside.length)+'</summary>'+(!cards&&!extras?'<p class="muted">No active subscriptions or automatic deliveries.</p>':cards+extras)+'</details>';
+}
+function subShipmentForAction(f,id,date){
+ const e=f.entries.find(x=>x.id===id);
+ if(!subAutoEligible(e)||!subValidDate(date)||!fmOccurrences(e,date.slice(0,7)).includes(date))throw Error('Delivery schedule changed. Reopen Subscriptions & Autoships.');
+ const r=subShipmentRecord(f,e,date,fmPurchaseReceiptMap(nutritionRead().shoppingHistory));
+ if(r.paid||r.skipped||r.pending)throw Error('This delivery is already recorded, skipped or bank pending. Review its history instead.');
+ return {e,r};
+}
+let subShipmentBusy=false;
+async function subRecordShipment(id,date){
+ if(subShipmentBusy)return;subShipmentBusy=true;
+ try{const {r}=subShipmentForAction(financeRead(),id,date);await wmComplete('linked:'+r.key);}
+ catch(err){mlmrToast(err.message)}finally{subShipmentBusy=false;}
+}
+async function subSkipShipment(id,date){
+ if(subShipmentBusy)return;subShipmentBusy=true;
+ try{
+  const {e}=subShipmentForAction(financeRead(),id,date);
+  if(!await mlmrConfirm('Skip '+e.title+' on '+subUiDate(date)+'? Only this delivery will be skipped. Your subscription and repeat interval remain saved; no money is recorded.'))return;
+  const f=financeRead(),{r}=subShipmentForAction(f,id,date);
+  f.occurrences[r.key]={...(f.occurrences[r.key]||{}),skipped:true};
+  if(financeWrite(f)){render();mlmrToast('Delivery skipped · subscription is still active. Set the next delivery if the merchant changed its date.');}
+ }catch(err){mlmrToast(err.message)}finally{subShipmentBusy=false;}
+}
+async function subRestoreShipment(id,date){
+ const f=financeRead(),key=id+'|'+date,e=f.entries.find(x=>x.id===id);
+ if(!e||!f.occurrences[key]?.skipped||f.occurrences[key]?.subRescheduledTo||!fmOccurrences(e,date.slice(0,7)).includes(date))return mlmrToast('This delivery has been rescheduled. Change the next date instead.');
+ if(await mlmrConfirm('Restore the skipped delivery on '+subUiDate(date)+'? This adds it back to the forecast only, without recording a payment.')){
+  const fresh=financeRead(),j=fresh.entries.find(x=>x.id===id);
+  if(!j||!fresh.occurrences[key]?.skipped||fresh.occurrences[key]?.subRescheduledTo||!fmOccurrences(j,date.slice(0,7)).includes(date))return mlmrToast('Schedule changed. Reopen delivery history.');
+  fmRestoreSkipped(key);
+ }
+}
+function subReviewShipmentPayment(id,date){return fmAdjustPostingDate(id+'|'+date,true);}
+function subEditShipmentProducts(id,date){return subManage(id,date);}
+function subEditShipmentFrequency(id,date){return fmEditSchedule(id,date);}
+function subShoppingSettings(id,date){return wmSchedule(id+'|'+date);}
 function subPlanNextDelivery(f,id,source,date,today){
  const e=f.entries.find(x=>x.id===id);
  if(!subAutoEligible(e))throw Error('This automatic delivery is no longer active.');
@@ -9836,7 +9915,7 @@ function subPlanNextDelivery(f,id,source,date,today){
  const next=subNextDelivery(f,e,today),key=id+'|'+source,skipped=!!f.occurrences[key]?.skipped;
  if(source&&!skipped&&source!==next?.date)throw Error('The next delivery changed. Reopen the schedule.');
  if(skipped&&f.occurrences[key]?.subRescheduledTo)throw Error('This skipped delivery has already been rescheduled. Use the current next delivery.');
- if(skipped&&date===source)throw Error('Choose a different date, or restore the skipped shipment from Completed & skipped.');
+ if(skipped&&date===source)throw Error('Choose a different date, or restore the skipped shipment in Delivery history.');
  if(!skipped&&date===source)return false;
  if(source&&f.statuses[key])throw Error('A posted delivery cannot be rescheduled.');
  const sourceView=fmScheduleView(e,source||today);
@@ -9875,4 +9954,15 @@ async function subSetNextDelivery(id,source=''){
  }catch(err){alert(err.message);}finally{subNextBusy=false;}
 }
 </script>
+
+<style id="sub-unified-style">
+.sub-unified .sub-schedule-card{border:1px solid #c9dfe1;border-radius:14px;padding:12px;margin:10px 0;background:#f4f9fa;overflow-wrap:anywhere;min-width:0}
+.sub-unified .sub-schedule-card>summary{display:list-item;cursor:pointer;color:#235b68;line-height:1.35}
+.sub-unified .sub-schedule-card>summary small{display:block;font-weight:500;margin:6px 0 0}
+.sub-schedule-content{margin-top:10px}.sub-schedule-content p{margin:8px 0}
+.sub-skipped{border-left:3px solid #b18a42;padding:8px 10px;margin:10px 0;color:#705522;background:#fffaf1;border-radius:6px}
+.sub-shipment-row,.sub-history-row{border-top:1px solid #d2e4e6;padding:10px 0;line-height:1.4}.sub-shipment-row small,.sub-history-row small{display:block;margin-top:3px}
+.sub-actions{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.sub-actions .btn{flex:1 1 135px;min-width:0;margin:0;white-space:normal;overflow-wrap:anywhere}
+.sub-delivery-history{margin-top:12px}.sub-delivery-history summary{font-weight:700}
+</style>
 </body></html>
