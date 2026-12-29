@@ -10314,4 +10314,24 @@ window.PassValueCore=(()=>{
 <style id="passholder-family-style">
 .pv-person{padding:14px 12px;margin:14px 0;border:1px solid #c8bed7;border-radius:16px;min-width:0;overflow-wrap:anywhere}.pv-person h3{margin:2px 0 8px}.pv-person .pv-actions .btn{flex:1 1 145px}.pv-shortcut{grid-column:1/-1;max-width:100%;white-space:normal!important;margin:6px 0!important;text-align:left}.pv-wallet{scroll-margin-top:100px}.pv-comp-attendance{margin:12px 0;padding:10px;border:1px solid #ccbee2;border-radius:14px}.pv-comp-attendance h4{margin:0 0 8px}
 </style>
+
+<style id="passholder-mobile-polish">
+.pv-family-grid,.pv-wallet .pv-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:stretch;margin:10px 0}
+.pv-family-stat,.pv-wallet .pv-metric{box-sizing:border-box;min-width:0;padding:10px 7px;display:flex;flex-direction:column;justify-content:center;gap:4px;text-align:center;overflow-wrap:normal}
+.pv-family-stat .pv-value,.pv-wallet .pv-metric strong{font-size:clamp(15px,4.4vw,22px);line-height:1.2;letter-spacing:-.035em;font-variant-numeric:tabular-nums;overflow-wrap:normal;word-break:normal;margin:0}
+.pv-family-stat .pv-value.pv-numeric,.pv-wallet .pv-metric strong.pv-numeric{white-space:nowrap}
+.pv-family-stat small,.pv-wallet .pv-metric small{font-size:12px;line-height:1.35;overflow-wrap:normal;word-break:normal}
+.pv-family-panel,.pv-wallet,.pv-wallet .pv-body,.pv-wallet .pv-person,.pv-wallet .pv-section{box-sizing:border-box;min-width:0;max-width:100%}
+.pv-family-panel label,.pv-wallet label{display:block;margin:10px 0 6px;min-width:0}
+.pv-family-panel input,.pv-family-panel select,.pv-family-panel textarea,.pv-wallet input,.pv-wallet select,.pv-wallet textarea{box-sizing:border-box!important;width:100%;max-width:100%;min-width:0;margin-top:5px;font-size:16px}
+.pv-family-panel button,.pv-wallet button{max-width:100%;white-space:normal;overflow-wrap:break-word}
+.pv-family-panel .note,.pv-wallet .muted{line-height:1.45}
+.pv-fold>summary{cursor:pointer;font-weight:700;line-height:1.4;padding:4px 0;overflow-wrap:anywhere}
+.pv-fold[open]>summary{margin-bottom:10px}
+@media(min-width:700px){.pv-family-grid,.pv-wallet .pv-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:380px){.pv-family-stat,.pv-wallet .pv-metric{padding:8px 4px}.pv-family-stat .pv-value,.pv-wallet .pv-metric strong{font-size:15px}.pv-family-panel{padding:12px}.pv-wallet .pv-person{padding:10px 7px}}
+</style>
+<script id="passholder-mobile-folds">
+(()=>{const prefix='pvMobileFold:';let pending=false;function polish(){pending=false;document.querySelectorAll('.pv-family-stat .pv-value,.pv-wallet .pv-metric strong').forEach(el=>{if(/^[$\d][\d,.%$ ]*$/.test(el.textContent.trim()))el.classList.add('pv-numeric')});document.querySelectorAll('.pv-family-panel,.pv-wallet .pv-person,.pv-wallet .pv-section').forEach(el=>{if(el.querySelector(':scope > .pv-fold'))return;const h=el.querySelector(':scope > h3');if(!h)return;const name=h.textContent.trim();if(!/^(Danielle|Nicholas|Florida resident|Record a past visit)/i.test(name))return;const key=prefix+name;const d=document.createElement('details');d.className='pv-fold';const summary=document.createElement('summary');summary.textContent=name;d.append(summary);let open=false;try{open=localStorage.getItem(key)==='1'}catch(e){}d.open=open;h.remove();while(el.firstChild)d.append(el.firstChild);el.append(d);d.addEventListener('toggle',()=>{try{localStorage.setItem(key,d.open?'1':'0')}catch(e){}})})}function schedule(){if(!pending){pending=true;requestAnimationFrame(polish)}}new MutationObserver(schedule).observe(document.body,{childList:true,subtree:true});schedule()})();
+</script>
 </body></html>
