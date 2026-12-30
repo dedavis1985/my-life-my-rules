@@ -3526,7 +3526,7 @@ const ulOldFmt=r3Fmt;r3Fmt=function(l){return l.kind==='performance'&&l.performa
 function wvState(f){return f.vault||{opening:2071.23,apy:3.2,opened:'2026-12-01',history:[],rates:[{date:'2026-12-01',apy:3.2}]}}
 function wvTotals(v){let balance=v.opening, buckets={};for(const t of v.history){balance+=t.kind==='out'?-t.amount:t.amount;if(t.planId)buckets[t.planId]=(buckets[t.planId]||0)+(t.kind==='out'?-t.amount:t.amount)}let protectedAmount=Object.values(buckets).reduce((a,b)=>a+b,0);return {balance:Math.round(balance*100)/100,buckets,protectedAmount,general:Math.round((balance-protectedAmount)*100)/100}}
 function wvTiles(f,available){let t=wvTotals(wvState(f));return `<section class="card finance-section"><div class="finance-grid" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button class="finance-metric" style="background:#164e4a;color:white;text-align:left" onclick="financeNavigate('checking')"><span>💳 Checking</span><strong style="color:white">${f.balance.amount==null?'—':fmMoney(f.balance.amount)}</strong><span style="display:block">Current balance</span><span style="display:block;margin-top:8px">Open checking →</span></button><button class="finance-metric" style="background:#55416e;color:white;text-align:left" onclick="financeNavigate('vault')"><span>🔐 AmEx Savings</span><strong style="color:white" class="b64-money">${fmMoney(t.balance)}</strong><span style="display:block">Protected: ${fmMoney(t.protectedAmount)}</span><span style="display:block;margin-top:8px">Open Wealth Vault →</span></button></div></section>`}
-function wvPage(f){let v=wvState(f),t=wvTotals(v),interest=wvYearInterest(v,iso(new Date()).slice(0,4));return `<section class="card finance-section"><div style="background:#55416e;color:white;padding:24px;border-radius:18px;text-align:center"><small>AMEX HIGH-YIELD SAVINGS</small><h2 style="color:white">🔐 The Wealth Vault</h2><p>Money with a mission. Not money on a shopping spree.</p><h2 style="color:white">${fmMoney(t.balance)}</h2><button class="btn secondary" onclick="wvRate()">${v.apy.toFixed(2)}% APY · Edit</button></div><div class="finance-grid">${[['General savings',t.general],['Protected funds',t.protectedAmount],['Estimated monthly interest',t.balance*(Math.pow(1+v.apy/100,1/12)-1)],['Actual interest this year',interest]].map(([l,a])=>`<div class="finance-metric"><small>${l}</small><strong class="b64-money">${fmMoney(a)}</strong></div>`).join('')}</div><div class="toolbar"><button class="btn secondary" onclick="wvMove('in')">Deposit from checking</button><button class="btn secondary" onclick="wvMove('out')">Withdraw to checking</button><button class="btn secondary" onclick="wvInterest()">Record interest</button><button class="btn secondary" onclick="wvReconcile()">Reconcile balance</button><button class="btn secondary" onclick="wvInterestReconcile()">Reconcile YTD interest</button></div><h3>Inside the Vault</h3>${f.plans.filter(p=>p.vaultMode==='savings'||t.buckets[p.id]).map(p=>`<div class="finance-metric" style="display:flex;flex-direction:column;align-items:stretch;gap:10px;margin-bottom:10px"><strong>${escapeHtml(p.name)}</strong><span style="display:block" class="b64-money">${fmMoney(t.buckets[p.id]||0)} protected · Goal ${fmMoney(p.target)}</span><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><button class="btn secondary" style="width:100%;min-width:0;margin:0" onclick="wvMove('in','${p.id}')">Fund</button><button class="btn secondary" style="width:100%;min-width:0;margin:0" onclick="wvMove('out','${p.id}')">Withdraw</button></div></div>`).join('')||'<p>No savings plans assigned yet. Edit a spending plan to choose AmEx Savings.</p>'}${wvPendingHtml(f)}<details><summary>Transfer & interest history</summary>${[...v.history].reverse().map(x=>`<p>${x.date} · ${escapeHtml(x.kind)} · ${fmMoney(x.amount)} · ${escapeHtml(x.label||'General savings')}</p>`).join('')||'<p>No activity yet.</p>'}</details>${wvInterestHistory(v)}<details><summary>APY history</summary>${v.rates.map(x=>`<p>${x.date} · ${x.apy}%</p>`).join('')}</details><p class="note">Interest estimates assume constant balance and APY. Transfers must be completed at your bank first.</p></section>`}
+function wvPage(f){let v=wvState(f),t=wvTotals(v),interest=wvYearInterest(v,iso(new Date()).slice(0,4));return `<section class="card finance-section"><div style="background:#55416e;color:white;padding:24px;border-radius:18px;text-align:center"><small>AMEX HIGH-YIELD SAVINGS</small><h2 style="color:white">🔐 The Wealth Vault</h2><p>Money with a mission. Not money on a shopping spree.</p><h2 style="color:white">${fmMoney(t.balance)}</h2><button class="btn secondary" onclick="wvRate()">${v.apy.toFixed(2)}% APY · Edit</button></div><div class="finance-grid">${[['General savings',t.general],['Protected funds',t.protectedAmount],['Estimated monthly interest',t.balance*(Math.pow(1+v.apy/100,1/12)-1)],['Actual interest this year',interest]].map(([l,a])=>`<div class="finance-metric"><small>${l}</small><strong class="b64-money">${fmMoney(a)}</strong></div>`).join('')}</div><div class="toolbar"><button class="btn secondary" onclick="wvMove('in')">Deposit from checking</button><button class="btn secondary" onclick="wvMove('out')">Withdraw to checking</button><button class="btn secondary" onclick="wvInterest()">Record interest</button><button class="btn secondary" onclick="wvReconcile()">Reconcile balance</button><button class="btn secondary" onclick="wvInterestReconcile()">Reconcile YTD interest</button></div><div class="wvb-vault"><div><b>One transfer, all your plans</b><p class="muted">Select a date to see the exact combined savings amount.</p></div><button class="btn" onclick="wvbOpen()">Bulk savings transfer</button></div><h3>Inside the Vault</h3>${f.plans.filter(p=>p.vaultMode==='savings'||t.buckets[p.id]).map(p=>`<div class="finance-metric" style="display:flex;flex-direction:column;align-items:stretch;gap:10px;margin-bottom:10px"><strong>${escapeHtml(p.name)}</strong><span style="display:block" class="b64-money">${fmMoney(t.buckets[p.id]||0)} protected · Goal ${fmMoney(p.target)}</span><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><button class="btn secondary" style="width:100%;min-width:0;margin:0" onclick="wvMove('in','${p.id}')">Fund</button><button class="btn secondary" style="width:100%;min-width:0;margin:0" onclick="wvMove('out','${p.id}')">Withdraw</button></div></div>`).join('')||'<p>No savings plans assigned yet. Edit a spending plan to choose AmEx Savings.</p>'}${wvPendingHtml(f)}<details><summary>Transfer & interest history</summary>${wvbHistory(v)}</details>${wvInterestHistory(v)}<details><summary>APY history</summary>${v.rates.map(x=>`<p>${x.date} · ${x.apy}%</p>`).join('')}</details><p class="note">Interest estimates assume constant balance and APY. Transfers must be completed at your bank first.</p></section>`}
 async function wvRate(){let f=financeRead(),v=wvState(f),q=await lifeForm('Update savings APY',[['apy','APY (%)',v.apy,'number']]);if(!q||q.apy===''||!Number.isFinite(+q.apy)||+q.apy<0)return;v.apy=+q.apy;v.rates.push({date:iso(new Date()),apy:v.apy});f.vault=v;if(financeWrite(f))render()}
 function wvApply(f,{kind,amount,date,planId='',month='',included=false,relocate=false,actualOverride=false}){amount=Math.round(Number(amount)*100)/100;let v=wvState(f),t=wvTotals(v),p=f.plans.find(x=>x.id===planId);if(!Number.isFinite(amount)||amount<=0||!wvValidDate(date)||date>iso(new Date()))throw Error('Enter a positive amount and an actual transfer date no later than today.');if(!['in','out','interest'].includes(kind))throw Error('Invalid transfer type.');if(kind==='interest'&&planId)throw Error('Interest must be recorded in general savings.');if(planId&&!p)throw Error('Plan not found.');if(kind==='out'&&amount>(planId?(t.buckets[planId]||0):t.general)+.001)throw Error('Withdrawal exceeds available '+(p?p.name:'general')+' savings: '+fmMoney(planId?(t.buckets[planId]||0):t.general)+'.');if(relocate&&(kind!=='in'||!p||amount>psCashReserve(p,date.slice(0,7))+.001))throw Error('Relocation exceeds existing checking reserve: '+fmMoney(p?psCashReserve(p,date.slice(0,7)):0)+'.');if(kind==='in'&&!relocate&&p&&amount+wvQueuedAmount(f,planId)>psActual(p).remaining+.001)throw Error('Remaining plan funding is only '+fmMoney(psActual(p).remaining)+'.');if(kind!=='interest'){if(f.balance.amount==null&&!included)throw Error('Set checking balance first.');if(kind==='in'&&!included&&!actualOverride){let cash=Number(f.balance.amount),reserved=f.plans.reduce((n,p)=>n+psCashReserve(p,iso(new Date()).slice(0,7)),0);if(amount>cash+.001)throw Error('Insufficient checking funds: requested '+fmMoney(amount)+'; checking balance '+fmMoney(cash)+'.');if(cash-amount-reserved+(relocate?amount:0)<Math.max(0,Number(f.cushion)||0)-.001)throw Error('Transfer blocked: '+fmMoney(reserved)+' protected in checking; minimum cushion '+fmMoney(Math.max(0,Number(f.cushion)||0))+'. Maximum safe '+(relocate?'relocation':'new transfer')+' today: '+fmMoney(relocate?0:Math.max(0,cash-reserved-Math.max(0,Number(f.cushion)||0)))+'.');}let id='wv-'+Date.now()+'-'+Math.random().toString(36).slice(2,8),direction=kind==='in'?'out':'in';f.entries.push({id,type:'transfer',direction,title:'AmEx '+(kind==='in'?'deposit':'withdrawal')+(p?' · '+p.name:''),amount,date,frequency:'once'});f.statuses[id+'|'+date]=true;if(!included)f.balance.amount=Math.round((Number(f.balance.amount)+(kind==='in'?-amount:amount))*100)/100;if(p){p.funding=p.funding||[];if(relocate)p.funding.push({kind:'useReserve',amount,date,month:month||date.slice(0,7),key:'',vaultRelocation:true});p.funding.push({vaultRelocation:relocate,kind:kind==='in'?'transfer':'useReserve',vaultWithdrawal:kind==='out',amount,date,month:month||date.slice(0,7),key:id+'|'+date});if(kind==='out')p.funding.push({kind:'reserve',amount,date,month:date.slice(0,7),key:'' ,vaultReturn:true});}}v.history.push({kind,amount,date,planId,label:p?.name||'General savings'});f.vault=v;return f}
 function wvAdvice(q,today,amount,immediate=Infinity){
@@ -10388,4 +10388,129 @@ button.pv-royal-shortcut:focus-visible{outline:3px solid #d4ad70;outline-offset:
 .debt-audit-metric{min-width:0}.debt-audit-metric strong,.debt-audit-intraday b{white-space:nowrap;font-size:clamp(15px,4.4vw,21px)!important;letter-spacing:-.025em}.debt-audit-intraday{border-top:1px solid #c7dce0;margin-top:7px;padding-top:7px;display:flex;flex-direction:column;gap:3px}.debt-audit-result{margin-top:14px;border-top:2px solid #85b1b5;font-size:1.08rem}.debt-audit-result .debt-audit-line:last-child{border:0}
 @media(max-width:370px){.debt-audit-line{grid-template-columns:1fr;gap:3px}.debt-audit-line b{text-align:left}}
 </style>
-</body></html>
+<style>.wvb-vault{margin:16px 0;padding:15px;border:1px solid #c4dfe0;border-radius:16px;background:#eff8f7;display:flex;gap:12px;flex-direction:column;align-items:stretch}.wvb-vault p{margin:5px 0 0}.wvb-modal{width:min(94vw,510px);max-height:88dvh;overflow:auto}.wvb-content{display:grid;gap:12px;padding:4px 12px 14px}.wvb-content label{display:grid;gap:6px}.wvb-content input[type=date]{width:100%;min-width:0}.wvb-total{display:grid;gap:4px;border:1px solid #b7d7d5;background:#e9f5f2;border-radius:18px;padding:20px;text-align:center;color:#234a50}.wvb-total strong{font-size:clamp(2rem,8vw,3rem);color:#166d67;font-variant-numeric:tabular-nums}.wvb-total span{font-weight:700}.wvb-list{margin:10px 0;border:1px solid #c8dddf;border-radius:14px;padding:0 12px}.wvb-line{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 0}.wvb-line+ .wvb-line{border-top:1px solid #c8dddf}.wvb-line div{min-width:0;overflow-wrap:anywhere}.wvb-line small{display:block;margin-top:4px;color:#516d71}.wvb-line strong{flex-shrink:0;font-variant-numeric:tabular-nums}.wvb-record{width:100%}.wvb-history{padding:6px 0}</style><script id="queen-bulk-savings-transfer">
+// Date-specific combined AmEx savings transfers. Existing ledgers remain authoritative.
+const wvbCents=n=>Math.round(Number(n||0)*100);
+function wvbRows(date,today=iso(new Date()),f=financeRead(),forecast=null){
+ if(!wvValidDate(date)||date<today||date>=fmAddMonths(today.slice(0,7)+'-01',37))return [];
+ const eligible=new Map(f.plans.filter(p=>p.status==='active'&&p.vaultMode==='savings').map(p=>[p.id,p]));
+ const q=forecast||coordinatedForecast(today),rows=new Map();
+ const put=(id,month,amount,pending=null)=>{
+  if(!eligible.has(id)||!/^\d{4}-\d{2}$/.test(month)||!Number.isFinite(Number(amount))||wvbCents(amount)<=0)return;
+  let key=id+'|'+month,r=rows.get(key)||{planId:id,month,name:eligible.get(id).name,priority:rpAssigned(eligible.get(id)),projectedCents:0,pending:[]};
+  if(pending)r.pending.push({id:pending.id,date:pending.date,amount:wvbCents(amount)/100,signature:wvPendingSignature(pending)});
+  else r.projectedCents+=wvbCents(amount);
+  rows.set(key,r);
+ };
+ if(q.known)for(const [key,v] of Object.entries(q.dates||{})){
+  const split=key.lastIndexOf('|'),id=key.slice(0,split),month=key.slice(split+1);
+  for(const part of (v.parts||[]))if(part.safe&&part.date===date)put(id,month,part.reserve??part.amount);
+ }
+ for(const e of wvPending(f))if(e.vaultPlanId&&(e.date===date||date===today&&e.date<today))put(e.vaultPlanId,e.vaultMonth||e.date.slice(0,7),e.amount,e);
+ return [...rows.values()].map(r=>({...r,amount:(r.projectedCents+r.pending.reduce((sum,e)=>sum+wvbCents(e.amount),0))/100})).filter(r=>r.amount>0).sort((a,b)=>a.priority-b.priority||a.name.localeCompare(b.name)||a.month.localeCompare(b.month));
+}
+function wvbTotal(rows){return rows.reduce((sum,r)=>sum+wvbCents(r.amount),0)/100}
+function wvbRowSignature(rows){return JSON.stringify(rows.map(r=>[r.planId,r.month,r.projectedCents,r.pending.map(e=>e.signature),wvbCents(r.amount)]))}
+function wvbDateOptions(today,q,f){
+ const dates=new Set([today]);for(const v of Object.values(q.dates||{}))for(const x of v.parts||[])if(x.safe&&x.date>=today)dates.add(x.date);
+ for(const e of wvPending(f))if(e.date>=today&&e.date<fmAddMonths(today.slice(0,7)+'-01',37))dates.add(e.date);
+ return [...dates].sort().filter(date=>wvbTotal(wvbRows(date,today,f,q))>0);
+}
+function wvbApply(f,rows,date,included,id){
+ const today=iso(new Date());
+ if(date!==today||!rows.length)throw Error('Only completed transfers dated today can be recorded here.');
+ if(!included&&(f.balance.amount===null||!Number.isFinite(Number(f.balance.amount))))throw Error('Set checking balance first.');
+ if(f.entries.some(e=>e.id===id))throw Error('This transfer has already been recorded.');
+ const total=wvbTotal(rows),pendingIds=new Set(),byPlan=new Map();
+ if(total<=0)throw Error('No contributions to record.');
+ for(const r of rows){
+  const p=f.plans.find(p=>p.id===r.planId);
+  if(!p||p.status!=='active'||p.vaultMode!=='savings'||!Number.isFinite(r.amount)||r.amount<=0)throw Error('An allocation changed. Reopen the transfer calculator.');
+  for(const e of r.pending){const live=wvPending(f).find(x=>x.id===e.id);if(!live||live.vaultPlanId!==p.id||pendingIds.has(e.id)||wvPendingSignature(live)!==e.signature)throw Error('A scheduled transfer changed. Reopen the calculator.');pendingIds.add(e.id);}
+  byPlan.set(p.id,(byPlan.get(p.id)||0)+wvbCents(r.amount));
+ }
+ // Selected reminders will be replaced, not duplicated. Preserve unrelated reminders.
+ for(const [pid,n] of byPlan){
+  const p=f.plans.find(p=>p.id===pid),untouched=wvPending(f).filter(e=>e.vaultPlanId===pid&&!pendingIds.has(e.id)).reduce((s,e)=>s+wvbCents(e.amount),0);
+  const reservedInstallments=wvbCents(aiPendingAmount(f,pid,null,today));
+  if(n+untouched+reservedInstallments>wvbCents(psActual(p).remaining))throw Error(p.name+' has less uncommitted funding remaining. Review its installments and savings reminders.');
+ }
+ f.entries=f.entries.filter(e=>!pendingIds.has(e.id));
+ const key=id+'|'+date,allocation=rows.map(r=>({planId:r.planId,month:r.month,amount:r.amount,name:r.name}));
+ f.entries.push({id,type:'transfer',direction:'out',title:'AmEx bulk spending-plan transfer',amount:total,date,frequency:'once',vaultBulk:allocation});
+ f.statuses[key]=true;
+ if(!included)f.balance.amount=(wvbCents(f.balance.amount)-wvbCents(total))/100;
+ let v=wvState(f);
+ for(const r of rows){
+  const p=f.plans.find(p=>p.id===r.planId);(p.funding||=[]).push({kind:'transfer',amount:r.amount,date,month:r.month,key,bulkId:id,vaultRelocation:false,vaultWithdrawal:false});
+  v.history.push({kind:'in',amount:r.amount,date,planId:p.id,label:p.name,bulkId:id,month:r.month});
+ }
+ f.vault=v;return f;
+}
+function wvbHistory(v){
+ const entries=[],groups=new Map();
+ for(const h of [...v.history].reverse()){
+  if(!h.bulkId){entries.push('<p>'+escapeHtml(h.date)+' · '+escapeHtml(h.kind)+' · '+fmMoney(h.amount)+' · '+escapeHtml(h.label||'General savings')+'</p>');continue;}
+  let g=groups.get(h.bulkId);if(!g){g={date:h.date,rows:[]};groups.set(h.bulkId,g);entries.push(g);}g.rows.push(h);
+ }
+ return entries.map(x=>typeof x==='string'?x:'<details class="wvb-history"><summary>'+escapeHtml(x.date)+' · '+fmMoney(wvbTotal(x.rows))+' · Bulk transfer</summary>'+x.rows.map(r=>'<p>'+escapeHtml(r.label||'Plan')+' · '+escapeHtml(r.month||'')+' · '+fmMoney(r.amount)+'</p>').join('')+'</details>').join('')||'<p>No activity yet.</p>';
+}
+let wvbOpenDialog=null,wvbBusy=false;
+function wvbOpen(requested=''){
+ if(wvbOpenDialog?.isConnected)return;
+ const today=iso(new Date()),max=fmAddDays(fmAddMonths(today.slice(0,7)+'-01',37),-1);
+ let d=document.createElement('dialog');d.className='mlmr-native-modal wvb-modal';wvbOpenDialog=d;
+ d.innerHTML='<div class="dialogtop"><h3>AmEx · Bulk savings transfer</h3><button type="button" class="iconbtn" data-close aria-label="Close">✕</button></div><div class="wvb-content"><label>Bank transfer date<input type="date" data-date min="'+today+'" max="'+max+'" value="'+(wvValidDate(requested)&&requested>=today&&requested<=max?requested:today)+'"></label><div data-preview aria-live="polite">Calculating dated funding…</div><button type="button" class="btn secondary" data-next>Next transfer date</button><div data-actions></div></div>';
+ document.body.append(d);const picker=d.querySelector('[data-date]'),preview=d.querySelector('[data-preview]'),actions=d.querySelector('[data-actions]'),next=d.querySelector('[data-next]');
+ d.querySelector('[data-close]').onclick=()=>d.close();d.addEventListener('close',()=>{wvbOpenDialog=null;d.remove()},{once:true});
+ let rows=[],displaySig='',scheduled=[];function refresh(){
+  const selected=picker.value;actions.innerHTML='';rows=[];displaySig='';if(!wvValidDate(selected)||selected<today||selected>max){preview.textContent='Choose an available forecast date.';return;}
+  try{
+   const f=financeRead(),q=coordinatedForecast(today);rows=wvbRows(selected,today,f,q);displaySig=wvbRowSignature(rows);scheduled=wvbDateOptions(today,q,f);
+   const total=wvbTotal(rows),pending=rows.some(r=>r.pending.length),overdue=rows.some(r=>r.pending.some(e=>e.date<selected));
+   next.disabled=!scheduled.some(s=>s>selected);
+   preview.innerHTML='<div class="wvb-total"><small>'+escapeHtml(dateLabel(selected))+' · '+(selected===today?'Today':'Projected')+'</small><span>One bank transfer</span><strong>'+fmMoney(total)+'</strong><small>Checking → AmEx Savings · '+rows.length+' allocation'+(rows.length===1?'':'s')+'</small></div>'+
+    (rows.length?'<div class="wvb-list">'+rows.map(r=>'<div class="wvb-line"><div><b>'+escapeHtml(r.name)+'</b><small>'+escapeHtml(r.month)+' · Priority '+r.priority+(r.pending.length?' · Saved reminder':'')+'</small></div><strong>'+fmMoney(r.amount)+'</strong></div>').join('')+'</div>':'<p>No AmEx plan funding is scheduled on this date. Checking reserves, card payments, installments and deferred funding are excluded.</p>')+
+    (!q.known?'<p class="note">Set your checking balance to calculate adaptive allocations. Saved reminders may still appear.</p>':'')+
+    (pending?'<p class="note">Saved reminders are included once; '+(overdue?'overdue reminders are carried to today. ':'')+'Recheck cleared income and available cash before sending.</p>':'')+
+    '<p class="muted">Forecast uses your current funding priorities, checking cushion, linked payments and other planned commitments. Future amounts may change. Transfer at your bank first; QueenOS only records it.</p>';
+   if(rows.length&&selected===today){actions.innerHTML='<button type="button" class="btn wvb-record" data-record>Record completed '+fmMoney(total)+' transfer</button>';actions.querySelector('[data-record]').onclick=record;}
+   else if(rows.length)actions.innerHTML='<p class="note">The combined transfer will appear automatically in your to-do list for this date. Record it on the actual transfer day.</p>';
+  }catch(e){preview.textContent='Could not calculate transfers: '+e.message;next.disabled=true;}
+ }
+ async function record(){
+  if(wvbBusy||wvFormBusy||!rows.length||picker.value!==iso(new Date()))return;wvbBusy=true;wvFormBusy=true;
+  try{
+   const date=picker.value,shown=rows,signature=displaySig,total=wvbTotal(shown),f=financeRead();
+   if(wvbRowSignature(wvbRows(date))!==signature){refresh();throw Error('The funding schedule changed. Review the new total before sending.');}
+   const snapshot=wvActualSignature(f),id='wv-bulk-'+Date.now()+'-'+Math.random().toString(36).slice(2,9);
+   const q=await lifeForm('Record completed bulk transfer · '+fmMoney(total),[['amount','Actual bank transfer amount ($)',total,'number'],['included','Already reflected in recorded checking balance?','no','select',[['no','No — subtract it once'],['yes','Yes — leave checking unchanged']]]]);
+   if(!q)return;if(wvbCents(q.amount)!==wvbCents(total))throw Error('Actual transfer must match the full '+fmMoney(total)+' breakdown. For a different amount, record individual contributions.');
+   const included=q.included==='yes',warning=wvActualWarning(f,{kind:'in',amount:total,included,relocate:false});
+   wvbApply(JSON.parse(JSON.stringify(f)),shown,date,included,id);
+   if(!await mlmrConfirm('Confirm '+fmMoney(total)+' actually moved at your bank today? This records ONE checking transaction and credits '+shown.length+' plan allocations. '+(included?'Checking stays unchanged.':'Checking decreases once by '+fmMoney(total)+'.')+warning))return;
+   const fresh=financeRead();if(wvActualSignature(fresh)!==snapshot||wvbRowSignature(wvbRows(date))!==signature)throw Error('Finances or the schedule changed during confirmation. Reopen the transfer.');
+   if(financeWrite(wvbApply(fresh,shown,date,included,id))){d.close();render();mlmrToast('Recorded '+fmMoney(total)+' once across '+shown.length+' allocations.');}
+  }catch(e){mlmrToast(e.message);}finally{wvbBusy=false;wvFormBusy=false;}
+ }
+ picker.onchange=refresh;next.onclick=()=>{let date=scheduled.find(s=>s>picker.value);if(date){picker.value=date;refresh();}};d.showModal();setTimeout(()=>{refresh();if(!requested&&!rows.length){let date=scheduled.find(s=>s>today);if(date){picker.value=date;refresh();}}},0);
+}
+// Consolidate savings tasks without changing ordinary checking-reserve/debt tasks.
+const wvbItemsBase=itemsAt;
+itemsAt=function(date,cat){
+ const list=wvbItemsBase.apply(this,arguments);if(cat&&cat!=='finances')return list;
+ const today=iso(new Date()),f=financeRead(),elig=new Set(f.plans.filter(p=>p.vaultMode==='savings'&&p.status==='active').map(p=>p.id));
+ let rows=[];if(date>=today&&elig.size)rows=wvbRows(date,today,f);
+ const pendingIds=new Set(rows.flatMap(r=>r.pending.map(e=>e.id)));
+ let out=list.filter(it=>!(it.psSafe&&elig.has(it.psPlan)&&rows.some(r=>r.planId===it.psPlan&&r.month===it.psMonth))&&!pendingIds.has(it.wvPendingId));
+ if(rows.length)out.push({id:'wv-bulk-task-'+date,title:'Transfer to AmEx Savings — '+fmMoney(wvbTotal(rows)),date,category:'finances',repeat:'none',psPlan:'wv-bulk',wvBulk:true,wvBulkCount:rows.length,wvBulkAmount:wvbTotal(rows)});
+ for(const e of f.entries.filter(e=>Array.isArray(e.vaultBulk)&&e.date===date&&f.statuses[e.id+'|'+date]&&!f.occurrences[e.id+'|'+date]?.skipped))out.push({id:'wv-bulk-done-'+e.id,title:'AmEx savings transferred — '+fmMoney(e.amount),date,category:'finances',repeat:'none',psPlan:'wv-bulk',wvBulk:true,wvBulkDone:true,wvBulkCount:e.vaultBulk.length,wvBulkAmount:e.amount});
+ return out;
+};
+const wvbRowBase=row;row=function(it,date){
+ if(!it.wvBulk)return wvbRowBase.apply(this,arguments);
+ return '<div class="item"><div class="body"><b class="'+(it.wvBulkDone?'done':'')+'">'+escapeHtml(it.title)+'</b><div class="meta">'+it.wvBulkCount+' plan allocations · '+(it.wvBulkDone?'Recorded as one transfer':date===iso(new Date())?'After scheduled transactions clear':'Projected · recheck on transfer day')+'</div></div>'+(it.wvBulkDone?'<span aria-label="Completed">✓</span>':'<button class="btn secondary" onclick="wvbOpen(\''+escapeHtml(date)+'\')">'+(date===iso(new Date())?'View / record':'View amount')+'</button>')+'</div>';
+};
+const wvbCompletedBase=completed;completed=function(it,date){return !!it.wvBulkDone||wvbCompletedBase.apply(this,arguments)};
+
+</script></body></html>
