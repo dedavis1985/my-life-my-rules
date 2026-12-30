@@ -3023,7 +3023,7 @@ function psFunding(p){return p.funding||[]}
 function psFundedMonth(p,m){return psFunding(p).filter(x=>x.month===m&&x.kind!=='useReserve'&&!x.vaultReturn&&!x.vaultRelocation&&!x.fromReserve).reduce((n,x)=>n+x.amount,0)+(p.fixed?.[m]||[]).filter(x=>x.confirmed).reduce((n,x)=>n+Number(x.amount),0)}
 function psActual(p){let paid=psPaid(p,'9999-12'),reserved=psMoney(p.initial)+psFunding(p).filter(x=>x.kind==='reserve'||x.kind==='transfer').reduce((n,x)=>n+x.amount,0)+Object.values(p.fixed||{}).flat().filter(x=>x.confirmed).reduce((n,x)=>n+Number(x.amount),0)-psFunding(p).filter(x=>x.kind==='useReserve').reduce((n,x)=>n+x.amount,0);return {paid,reserved:Math.max(0,reserved),remaining:psMoney(p.target-paid-Math.max(0,reserved))}}
 function psTasks(date){let today=iso(new Date());if(date<today)return [];let schedule=psSchedule(today,fmAddMonths(date.slice(0,7)+'-01',1));return psPlans().filter(p=>p.status==='active').flatMap(p=>Object.entries(schedule.dates).filter(([k])=>k.startsWith(p.id+'|')).flatMap(([k,v])=>{let month=k.slice(-7),parts=v.parts,rows=parts.filter(x=>x.date===date&&x.safe).map((x,i)=>({id:'ps-task-'+p.id+'-'+month+'-'+i,category:'finances',title:(p.vaultMode==='savings'?'Transfer to AmEx · ':'Fund ')+p.name+' — '+fmMoney(x.amount),date,repeat:'none',psPlan:p.id,psMonth:month,psAmount:x.amount,psSafe:true,psCard:x.card||0,psReserve:x.reserve||0}));if(date===today&&month===today.slice(0,7)){let pending=psMoney(parts.filter(x=>!x.safe||x.date>today).reduce((n,x)=>n+x.amount,0));if(pending)rows.push({id:'ps-review-'+p.id+'-'+month,category:'finances',title:(v.priority>1&&v.deferred>0?'Funding deferred: ':'Funding pending: ')+p.name+' — '+fmMoney(pending),date,repeat:'none',psPlan:p.id,psMonth:month,psAmount:pending,psSafe:false,psNext:parts.find(x=>x.safe&&x.date>today)?.date||''});}return rows;}))}
-function psTaskRow(it){return `<div class="item"><div class="body"><b>${escapeHtml(it.title)}</b><div class="meta">${it.psSafe?('After transactions clear'+(it.psCard?' · Card '+fmMoney(it.psCard):'')+(it.psReserve?' · Savings '+fmMoney(it.psReserve):'')):(it.psNext?'Awaiting safe funding · next projected '+escapeHtml(it.psNext):'Awaiting safe funding · review cash flow')}</div></div>${it.psSafe?`<button class="btn secondary" onclick="psRecord('${it.psPlan}','${it.psMonth}',${it.psAmount})">Fund</button>`:''}</div>`}
+function psTaskRow(it){const reserveLabel=psPlans().find(p=>p.id===it.psPlan)?.vaultMode==='savings'?'AmEx savings':'Checking reserve';return `<div class="item"><div class="body"><b>${escapeHtml(it.title)}</b><div class="meta">${it.psSafe?('After transactions clear'+(it.psCard?' · Card '+fmMoney(it.psCard):'')+(it.psReserve?' · '+reserveLabel+' '+fmMoney(it.psReserve):'')):(it.psNext?'Awaiting safe funding · next projected '+escapeHtml(it.psNext):'Awaiting safe funding · review cash flow')}</div></div>${it.psSafe?`<button class="btn secondary" onclick="psRecord('${it.psPlan}','${it.psMonth}',${it.psAmount})">Fund</button>`:''}</div>`}
 function psSettlementHtml(p){const d=debtRead(),cards=psLinkedCards(p,d),defaultCard=d.accounts.find(a=>a.name===p.account&&a.type==='card'),month=iso(new Date()).slice(0,7),cash=psCashReserve(p,month),saved=psMoney(wvTotals(wvState(financeRead())).buckets[p.id]),active=p.status==='active',protectedPlan=p.vaultMode==='savings'||saved>0||cash>0;if(!['active','paused'].includes(p.status))return '';
  const cardRows=cards.map(a=>{let due=psLinkedOutstanding(p,a,d),canCash=active&&cash>0&&due>0,canDirect=active&&p.vaultMode!=='savings'&&psActual(p).remaining>0;return `<div class="ps-card-link"><b>${escapeHtml(a.name)} · ${fmMoney(due)}</b><small>Unpaid charges linked to this plan</small><div class="ps-actions">${canCash?`<button class="btn" onclick="psRecord('${p.id}','${month}',${Math.min(cash,due)},true,'${a.id}')">Pay using protected funds</button>`:''}${canDirect?`<button class="btn secondary" onclick="psRecord('${p.id}','${month}',${Math.min(due,psActual(p).remaining)},false,'${a.id}')">Record card payment</button>`:''}${!canCash&&!canDirect?`<small>${p.vaultMode==='savings'?'Withdraw protected savings to checking before payment.':'No available planned funding to record a payment.'}</small>`:''}</div></div>`}).join('');
  if(!protectedPlan)return `<div class="ps-month-card"><b>Regular cash flow</b><p>Preferred payment account: ${escapeHtml(p.account||'Checking')}</p>${cardRows}</div>`;
@@ -10388,7 +10388,44 @@ button.pv-royal-shortcut:focus-visible{outline:3px solid #d4ad70;outline-offset:
 .debt-audit-metric{min-width:0}.debt-audit-metric strong,.debt-audit-intraday b{white-space:nowrap;font-size:clamp(15px,4.4vw,21px)!important;letter-spacing:-.025em}.debt-audit-intraday{border-top:1px solid #c7dce0;margin-top:7px;padding-top:7px;display:flex;flex-direction:column;gap:3px}.debt-audit-result{margin-top:14px;border-top:2px solid #85b1b5;font-size:1.08rem}.debt-audit-result .debt-audit-line:last-child{border:0}
 @media(max-width:370px){.debt-audit-line{grid-template-columns:1fr;gap:3px}.debt-audit-line b{text-align:left}}
 </style>
-<style>.wvb-vault{margin:16px 0;padding:15px;border:1px solid #c4dfe0;border-radius:16px;background:#eff8f7;display:flex;gap:12px;flex-direction:column;align-items:stretch}.wvb-vault p{margin:5px 0 0}.wvb-modal{width:min(94vw,510px);max-height:88dvh;overflow:auto}.wvb-content{display:grid;gap:12px;padding:4px 12px 14px}.wvb-content label{display:grid;gap:6px}.wvb-content input[type=date]{width:100%;min-width:0}.wvb-total{display:grid;gap:4px;border:1px solid #b7d7d5;background:#e9f5f2;border-radius:18px;padding:20px;text-align:center;color:#234a50}.wvb-total strong{font-size:clamp(2rem,8vw,3rem);color:#166d67;font-variant-numeric:tabular-nums}.wvb-total span{font-weight:700}.wvb-list{margin:10px 0;border:1px solid #c8dddf;border-radius:14px;padding:0 12px}.wvb-line{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 0}.wvb-line+ .wvb-line{border-top:1px solid #c8dddf}.wvb-line div{min-width:0;overflow-wrap:anywhere}.wvb-line small{display:block;margin-top:4px;color:#516d71}.wvb-line strong{flex-shrink:0;font-variant-numeric:tabular-nums}.wvb-record{width:100%}.wvb-history{padding:6px 0}</style><script id="queen-bulk-savings-transfer">
+<style id="queen-bulk-savings-mobile-style">
+.wvb-vault{margin:16px 0;padding:15px;border:1px solid #c4dfe0;border-radius:16px;background:#eff8f7;color:#203342;display:flex;gap:12px;flex-direction:column;align-items:stretch;min-width:0;max-width:100%}
+.wvb-vault p{margin:5px 0 0}.wvb-vault button{white-space:normal!important;max-width:100%;min-width:0}
+dialog.mlmr-native-modal.wvb-modal{position:fixed!important;inset:0!important;margin:auto!important;width:min(calc(100% - 24px),510px)!important;max-width:calc(100% - 24px)!important;max-height:86vh;max-height:min(86dvh,calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 28px))!important;height:auto!important;box-sizing:border-box!important;border:1px solid #bcd9d9!important;border-radius:20px!important;background:#f8fbfb!important;color:#203342!important;box-shadow:0 18px 60px #14252b55!important;overflow:hidden!important;padding:0!important;opacity:1!important;isolation:isolate}
+dialog.mlmr-native-modal.wvb-modal[open]{display:flex!important;flex-direction:column!important}
+dialog.mlmr-native-modal.wvb-modal::backdrop{background:rgba(18,31,42,.65)!important}
+.wvb-modal .wvb-head{display:grid!important;grid-template-columns:minmax(0,1fr) 44px;align-items:center;gap:12px;padding:14px 16px;margin:0!important;border-bottom:1px solid #d7e8e8;background:#f8fbfb!important;color:#203342!important;flex:0 0 auto;min-width:0}
+.wvb-modal .wvb-head h3{margin:0!important;min-width:0;overflow-wrap:anywhere;line-height:1.25;font-size:clamp(1rem,4.4vw,1.25rem);color:#203342!important}
+.wvb-modal .wvb-head button{box-sizing:border-box;width:44px!important;height:44px!important;min-width:0!important;margin:0!important;padding:0!important;border:1px solid #cbdedf!important;border-radius:12px!important;background:#edf5f5!important;color:#234a50!important}
+.wvb-modal .wvb-content{display:block!important;flex:1 1 auto!important;min-width:0;min-height:0;max-width:100%;overflow-x:hidden!important;overflow-y:auto!important;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:14px 16px!important;background:#f8fbfb!important;color:#203342!important;box-sizing:border-box}
+.wvb-modal .wvb-content label{display:block!important;margin:0 0 14px!important;font-weight:650;color:#203342!important}
+.wvb-modal .wvb-content input[type='date']{display:block!important;width:100%!important;min-width:0!important;max-width:100%!important;box-sizing:border-box!important;min-height:46px;margin:7px 0 0!important;padding:10px 12px!important;border:1px solid #bfd6d7!important;border-radius:11px!important;background:#fff!important;color:#203342!important;font-size:16px;text-align:left}
+.wvb-modal .wvb-total{display:grid;gap:5px;border:1px solid #b7d7d5;background:#e9f5f2!important;border-radius:16px;padding:18px 12px;text-align:center;color:#234a50!important;min-width:0;overflow-wrap:anywhere}
+.wvb-modal .wvb-total strong{font-size:clamp(1.9rem,8vw,2.65rem);color:#166d67!important;font-variant-numeric:tabular-nums;line-height:1.2}
+.wvb-modal .wvb-total span{font-weight:700}.wvb-modal .wvb-total small{color:#234a50!important;line-height:1.35}
+.wvb-modal .wvb-list{margin:12px 0;border:1px solid #c8dddf;border-radius:13px;padding:0 12px;background:#fff!important;min-width:0}
+.wvb-modal .wvb-line{display:grid!important;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:10px;padding:12px 0;min-width:0}
+.wvb-modal .wvb-line+.wvb-line{border-top:1px solid #dce9eb}
+.wvb-modal .wvb-line div{min-width:0;overflow-wrap:anywhere;word-break:normal;line-height:1.35}
+.wvb-modal .wvb-line b{color:#203342!important}
+.wvb-modal .wvb-line small{display:block;margin-top:4px;color:#516d71!important;line-height:1.35;font-size:.82em}
+.wvb-modal .wvb-line .wvb-status{color:#236b59!important;font-weight:650}
+.wvb-modal .wvb-line .wvb-partial{color:#956621!important;font-weight:600}
+.wvb-modal .wvb-line strong{white-space:nowrap;font-variant-numeric:tabular-nums;color:#203342!important;font-size:1rem}
+.wvb-modal .wvb-content p,.wvb-modal .wvb-footer p{overflow-wrap:anywhere;font-size:.88rem;line-height:1.4;color:#425d66!important}
+.wvb-modal .wvb-content p.note,.wvb-modal .wvb-footer p.note{background:#edf5f5!important;color:#34575d!important;border-radius:10px;padding:10px}
+.wvb-modal .wvb-footer{padding:10px 16px 14px;display:grid;gap:8px;flex:0 0 auto;min-width:0;background:#f8fbfb!important;border-top:1px solid #d7e8e8}
+.wvb-modal .wvb-footer button{min-width:0!important;width:100%!important;max-width:100%!important;margin:0!important;white-space:normal!important;overflow-wrap:anywhere;line-height:1.3;min-height:44px}
+.wvb-modal .wvb-footer p{margin:0!important}.wvb-modal .wvb-footer [data-actions]:empty{display:none}
+.wvb-modal button.wvb-record{background:#1b6b70!important;color:white!important}
+.wvb-history{padding:6px 0}
+.item.wvb-task{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(64px,auto)!important;align-items:center!important;gap:10px!important;min-width:0!important;max-width:100%!important;box-sizing:border-box!important}
+.item.wvb-task .body{width:auto!important;min-width:0!important;max-width:100%!important;overflow-wrap:anywhere}
+.wvb-task .wvb-task-title,.wvb-task .wvb-task-amount{display:block;line-height:1.3;min-width:0;overflow-wrap:anywhere}.wvb-task .meta{margin-top:3px;line-height:1.35}
+.item.wvb-task .wvb-task-action{width:auto!important;min-width:64px!important;max-width:104px!important;box-sizing:border-box!important;white-space:normal!important;overflow-wrap:anywhere!important;line-height:1.2!important;padding:9px 10px!important;margin:0!important;align-self:center!important}
+.wvb-task .wvb-done-mark{color:#2c7766;font-weight:700;text-align:center}
+@media(max-width:360px){.wvb-modal .wvb-head,.wvb-modal .wvb-content,.wvb-modal .wvb-footer{padding-left:12px!important;padding-right:12px!important}.wvb-modal .wvb-line{gap:8px}.item.wvb-task{grid-template-columns:minmax(0,1fr)!important}.item.wvb-task .wvb-task-action{width:100%!important;max-width:100%!important}.wvb-task .wvb-done-mark{text-align:left}}
+</style><script id="queen-bulk-savings-transfer">
 // Date-specific combined AmEx savings transfers. Existing ledgers remain authoritative.
 const wvbCents=n=>Math.round(Number(n||0)*100);
 function wvbRows(date,today=iso(new Date()),f=financeRead(),forecast=null){
@@ -10455,12 +10492,26 @@ function wvbHistory(v){
  }
  return entries.map(x=>typeof x==='string'?x:'<details class="wvb-history"><summary>'+escapeHtml(x.date)+' · '+fmMoney(wvbTotal(x.rows))+' · Bulk transfer</summary>'+x.rows.map(r=>'<p>'+escapeHtml(r.label||'Plan')+' · '+escapeHtml(r.month||'')+' · '+fmMoney(r.amount)+'</p>').join('')+'</details>').join('')||'<p>No activity yet.</p>';
 }
+function wvbAllocationStatuses(f,rows){
+ const statuses=new Map(),copies=new Map();
+ for(const r of rows){
+  if(!copies.has(r.planId)){const original=f.plans.find(p=>p.id===r.planId);if(!original)continue;copies.set(r.planId,JSON.parse(JSON.stringify(original)));}
+  const p=copies.get(r.planId);(p.funding||=[]).push({kind:'transfer',amount:r.amount,month:r.month,date:r.month+'-01',key:'',bulkPreview:true});
+ }
+ for(const [id,p] of copies)for(const m of psMonthlyAllocationRows(p,f))statuses.set(id+'|'+m.month,m);
+ return statuses;
+}
+function wvbAllocationStatusHtml(status){
+ if(!status||status.target<=0)return '';
+ return status.remaining<=.005?'<small class="wvb-status">✓ Monthly target covered after recording</small>':'<small class="wvb-partial">'+fmMoney(status.remaining)+' still to fund for this month after recording</small>';
+}
 let wvbOpenDialog=null,wvbBusy=false;
 function wvbOpen(requested=''){
  if(wvbOpenDialog?.isConnected)return;
  const today=iso(new Date()),max=fmAddDays(fmAddMonths(today.slice(0,7)+'-01',37),-1);
  let d=document.createElement('dialog');d.className='mlmr-native-modal wvb-modal';wvbOpenDialog=d;
- d.innerHTML='<div class="dialogtop"><h3>AmEx · Bulk savings transfer</h3><button type="button" class="iconbtn" data-close aria-label="Close">✕</button></div><div class="wvb-content"><label>Bank transfer date<input type="date" data-date min="'+today+'" max="'+max+'" value="'+(wvValidDate(requested)&&requested>=today&&requested<=max?requested:today)+'"></label><div data-preview aria-live="polite">Calculating dated funding…</div><button type="button" class="btn secondary" data-next>Next transfer date</button><div data-actions></div></div>';
+ d.setAttribute('aria-label','AmEx bulk savings transfer');
+ d.innerHTML='<div class="dialogtop wvb-head"><h3>AmEx · Bulk savings transfer</h3><button type="button" class="iconbtn" data-close aria-label="Close">✕</button></div><div class="wvb-content"><label>Bank transfer date<input type="date" data-date min="'+today+'" max="'+max+'" value="'+(wvValidDate(requested)&&requested>=today&&requested<=max?requested:today)+'"></label><div data-preview aria-live="polite">Calculating dated funding…</div></div><div class="wvb-footer"><div data-actions></div><button type="button" class="btn secondary" data-next>Next transfer date</button></div>';
  document.body.append(d);const picker=d.querySelector('[data-date]'),preview=d.querySelector('[data-preview]'),actions=d.querySelector('[data-actions]'),next=d.querySelector('[data-next]');
  d.querySelector('[data-close]').onclick=()=>d.close();d.addEventListener('close',()=>{wvbOpenDialog=null;d.remove()},{once:true});
  let rows=[],displaySig='',scheduled=[];function refresh(){
@@ -10469,13 +10520,14 @@ function wvbOpen(requested=''){
    const f=financeRead(),q=coordinatedForecast(today);rows=wvbRows(selected,today,f,q);displaySig=wvbRowSignature(rows);scheduled=wvbDateOptions(today,q,f);
    const total=wvbTotal(rows),pending=rows.some(r=>r.pending.length),overdue=rows.some(r=>r.pending.some(e=>e.date<selected));
    next.disabled=!scheduled.some(s=>s>selected);
+   const allocationStatuses=wvbAllocationStatuses(f,rows);
    preview.innerHTML='<div class="wvb-total"><small>'+escapeHtml(dateLabel(selected))+' · '+(selected===today?'Today':'Projected')+'</small><span>One bank transfer</span><strong>'+fmMoney(total)+'</strong><small>Checking → AmEx Savings · '+rows.length+' allocation'+(rows.length===1?'':'s')+'</small></div>'+
-    (rows.length?'<div class="wvb-list">'+rows.map(r=>'<div class="wvb-line"><div><b>'+escapeHtml(r.name)+'</b><small>'+escapeHtml(r.month)+' · Priority '+r.priority+(r.pending.length?' · Saved reminder':'')+'</small></div><strong>'+fmMoney(r.amount)+'</strong></div>').join('')+'</div>':'<p>No AmEx plan funding is scheduled on this date. Checking reserves, card payments, installments and deferred funding are excluded.</p>')+
+    (rows.length?'<div class="wvb-list">'+rows.map(r=>'<div class="wvb-line"><div><b>'+escapeHtml(r.name)+'</b><small>'+escapeHtml(new Date(+r.month.slice(0,4),+r.month.slice(5,7)-1,1).toLocaleDateString(undefined,{month:'long',year:'numeric'}))+' · Priority '+r.priority+(r.pending.length?' · Saved reminder':'')+'</small>'+wvbAllocationStatusHtml(allocationStatuses.get(r.planId+'|'+r.month))+'</div><strong>'+fmMoney(r.amount)+'</strong></div>').join('')+'</div>':'<p>No AmEx plan funding is scheduled on this date. Checking reserves, card payments, installments and deferred funding are excluded.</p>')+
     (!q.known?'<p class="note">Set your checking balance to calculate adaptive allocations. Saved reminders may still appear.</p>':'')+
     (pending?'<p class="note">Saved reminders are included once; '+(overdue?'overdue reminders are carried to today. ':'')+'Recheck cleared income and available cash before sending.</p>':'')+
-    '<p class="muted">Forecast uses your current funding priorities, checking cushion, linked payments and other planned commitments. Future amounts may change. Transfer at your bank first; QueenOS only records it.</p>';
+    '<p class="note"><b>One transfer, automatic funding.</b> Recording the completed transfer updates each plan’s monthly funding and AmEx protected balance. Fully covered monthly allocations are marked funded; partial allocations keep their remaining amount.</p><p class="muted">Future amounts may change with your cash flow. Transfer at your bank first; QueenOS only records it.</p>';
    if(rows.length&&selected===today){actions.innerHTML='<button type="button" class="btn wvb-record" data-record>Record completed '+fmMoney(total)+' transfer</button>';actions.querySelector('[data-record]').onclick=record;}
-   else if(rows.length)actions.innerHTML='<p class="note">The combined transfer will appear automatically in your to-do list for this date. Record it on the actual transfer day.</p>';
+   else if(rows.length)actions.innerHTML='<p>Record from your to-do list on the transfer date.</p>';
   }catch(e){preview.textContent='Could not calculate transfers: '+e.message;next.disabled=true;}
  }
  async function record(){
@@ -10488,7 +10540,7 @@ function wvbOpen(requested=''){
    if(!q)return;if(wvbCents(q.amount)!==wvbCents(total))throw Error('Actual transfer must match the full '+fmMoney(total)+' breakdown. For a different amount, record individual contributions.');
    const included=q.included==='yes',warning=wvActualWarning(f,{kind:'in',amount:total,included,relocate:false});
    wvbApply(JSON.parse(JSON.stringify(f)),shown,date,included,id);
-   if(!await mlmrConfirm('Confirm '+fmMoney(total)+' actually moved at your bank today? This records ONE checking transaction and credits '+shown.length+' plan allocations. '+(included?'Checking stays unchanged.':'Checking decreases once by '+fmMoney(total)+'.')+warning))return;
+   if(!await mlmrConfirm('Confirm '+fmMoney(total)+' actually moved at your bank today? This records ONE checking transaction and credits '+shown.length+' plan allocations, updating each plan’s funded amount and protected savings. '+(included?'Checking stays unchanged.':'Checking decreases once by '+fmMoney(total)+'.')+warning))return;
    const fresh=financeRead();if(wvActualSignature(fresh)!==snapshot||wvbRowSignature(wvbRows(date))!==signature)throw Error('Finances or the schedule changed during confirmation. Reopen the transfer.');
    if(financeWrite(wvbApply(fresh,shown,date,included,id))){d.close();render();mlmrToast('Recorded '+fmMoney(total)+' once across '+shown.length+' allocations.');}
   }catch(e){mlmrToast(e.message);}finally{wvbBusy=false;wvFormBusy=false;}
@@ -10509,7 +10561,8 @@ itemsAt=function(date,cat){
 };
 const wvbRowBase=row;row=function(it,date){
  if(!it.wvBulk)return wvbRowBase.apply(this,arguments);
- return '<div class="item"><div class="body"><b class="'+(it.wvBulkDone?'done':'')+'">'+escapeHtml(it.title)+'</b><div class="meta">'+it.wvBulkCount+' plan allocations · '+(it.wvBulkDone?'Recorded as one transfer':date===iso(new Date())?'After scheduled transactions clear':'Projected · recheck on transfer day')+'</div></div>'+(it.wvBulkDone?'<span aria-label="Completed">✓</span>':'<button class="btn secondary" onclick="wvbOpen(\''+escapeHtml(date)+'\')">'+(date===iso(new Date())?'View / record':'View amount')+'</button>')+'</div>';
+ const label=it.wvBulkDone?'AmEx savings transferred':'Transfer to AmEx Savings';
+ return '<div class="item wvb-task"><div class="body"><b class="wvb-task-title '+(it.wvBulkDone?'done':'')+'">'+label+'</b><b class="wvb-task-amount">'+fmMoney(it.wvBulkAmount)+'</b><div class="meta">'+it.wvBulkCount+' plan allocations · '+(it.wvBulkDone?'Recorded as one transfer':date===iso(new Date())?'After scheduled transactions clear':'Projected · recheck on transfer day')+'</div></div>'+(it.wvBulkDone?'<span class="wvb-done-mark" aria-label="Completed">✓</span>':'<button class="btn secondary wvb-task-action" aria-label="View bulk savings transfer" onclick="wvbOpen(\''+escapeHtml(date)+'\')">'+(date===iso(new Date())?'Record':'View')+'</button>')+'</div>';
 };
 const wvbCompletedBase=completed;completed=function(it,date){return !!it.wvBulkDone||wvbCompletedBase.apply(this,arguments)};
 
