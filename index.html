@@ -5460,7 +5460,18 @@ function royalNavigate(dest,id=''){royalDestination=dest;royalSelectedEvent=id;r
 function royalPortfolio(open,filter=''){royalWorkPage=open;royalWorkFilter=filter;render();window.scrollTo(0,0)}
 const royalWalletDoorBase=gwHtml;gwHtml=function(){let d=new DOMParser().parseFromString(royalWalletDoorBase(),'text/html'),el=d.querySelector('.gw-wallet>details>summary'),w=financeRead().giftWallet,items=gwActiveItems(nutritionRead()),cards=w.cards.filter(c=>!c.archived),r=cards.reduce((a,c)=>a+gwReserved(c,items),0),t=cards.reduce((a,c)=>a+c.balance,0);el.className='royal-door compact-wallet';el.innerHTML=`<small>💳 THE QUEEN’S GIFT CARD WALLET</small><strong>${rxM((t-r)/100)}</strong><b>Available spending power</b><small>${cards.length} cards · ${rxM(r/100)} reserved</small><small>Champagne taste. Someone else’s money.</small><b>Open my wallet ↕</b>`;return d.body.innerHTML};
 const royalWorkDoorBase=workSection;workSection=function(){let h=royalWorkDoorBase();if(workArea)return h;let d=new DOMParser().parseFromString(h,'text/html'),p=d.querySelector('.royal-work-panel');if(!p)return h;if(!royalWorkPage){p.outerHTML=royalDoor('✨ Beyond the Job Description','Lead. Innovate. Inspire.','royalPortfolio(true)','emerald',`<b>${rxContrib().length} professional contributions</b>`);let b=[...d.querySelectorAll('.royal-door')].pop();b.style.gridColumn='1/-1';return d.body.innerHTML}let records=[...p.querySelectorAll('.royal-extra-record')],cats=[['🎤 The Spotlight','Presentation & workshop'],['💡 The Innovation Lab','Innovation & resources'],['🤝 Beyond the Classroom','Leadership & collaboration|Mentorship|Beyond the classroom'],['🏆 The Recognition Vault','Recognition']];return `<div class="royal-page"><button class="btn secondary" onclick="royalPortfolio(false)">← Work HQ</button><div class="royal-door emerald"><small>THE EDUCATOR’S EMPIRE</small><strong>Beyond the Job Description</strong><small>Extra isn’t a workload. It’s a legacy.</small><b>${rxContrib().length} professional contributions</b></div><div class="royal-doors">${cats.map(([t,k])=>royalDoor(t,k.split('|')[0],`royalPortfolio(true,'${k}')`,'emerald')).join('')}</div><button class="btn secondary" onclick="royalPortfolio(true)">All contributions</button><button class="btn" onclick="rxWorkEdit()">+ Record my impact</button>${records.filter(el=>!royalWorkFilter||royalWorkFilter.split('|').some(k=>el.textContent.includes(k))).map(el=>el.outerHTML).join('')||'<p>Room for your next brilliant move, Your Majesty.</p>'}</div>`};
-const royalTravelDoorBase=travelSection;travelSection=function(){if(travelActive)return rxTravelBase();if(royalDestination==='travel')return `<button class="btn secondary" onclick="royalNavigate('')">← Adventures & Celebrations</button>`+rxTravelBase();if(royalDestination!=='social')return `<div class="royal-doors">${royalDoor('✈️ Adventures & Travel Vault','Collect passport stamps, not excuses.',"royalNavigate('travel')",'ocean')}${royalDoor('🥂 The Royal Social Society','Host like royalty. Plan like a boss.',"royalNavigate('social')")}</div>`;let d=new DOMParser().parseFromString(rxSocialHtml(),'text/html'),events=[...d.querySelectorAll('.royal-event')],sorted=rxEvents().slice().sort((a,b)=>a.date.localeCompare(b.date)),idx=sorted.findIndex(e=>e.id===royalSelectedEvent),e=sorted[idx];if(!e)return `<div class="royal-page"><button class="btn secondary" onclick="royalNavigate('')">← Adventures & Celebrations</button><div class="royal-door"><small>THE ART OF CELEBRATING</small><strong>The Royal Social Society</strong><small>Host like royalty. Plan like a boss.</small></div><button class="btn" onclick="rxEventEdit()">+ Plan a celebration</button>${sorted.map(x=>royalDoor(rxE(x.title),rxE(a34pretty(x.date)),`royalNavigate('social','${x.id}')`,x.theme==='Christmas'?'emerald':'')).join('')}</div>`;let el=events[idx];el.open=true;royalDressEvent(el,e,d);[...el.querySelectorAll('.royal-modules>details')].forEach((m,i)=>m.dataset.royalKeep='event-'+e.id+'-'+i);return `<div class="royal-page"><button class="btn secondary" onclick="royalNavigate('social')">← Royal Social Society</button><div class="royal-door ${royalTheme(e.theme)}"><small>🥂 ${rxE(e.theme||'Royal celebration')}</small><strong>${rxE(e.title)}</strong><b>${rxE(a34pretty(e.date))}</b><small>${royalTagline(e.theme)}</small></div>${el.outerHTML}</div>`};
+// Display-only archive: keep original event IDs, records, and detail routing intact.
+function royalCelebrationGroups(events,today=tcToday()){
+ const date=e=>String(e.date||''),valid=e=>/^\d{4}-\d{2}-\d{2}$/.test(date(e)),past=e=>valid(e)&&date(e)<today;
+ return {upcoming:events.filter(e=>!past(e)).sort((a,b)=>(valid(a)?date(a):'9999-99-99').localeCompare(valid(b)?date(b):'9999-99-99')),past:events.filter(past).sort((a,b)=>date(b).localeCompare(date(a)))};
+}
+function royalCelebrationList(events,today=tcToday()){
+ const groups=royalCelebrationGroups(events,today);
+ const upcoming=groups.upcoming.map(x=>royalDoor(rxE(x.title),x.date?rxE(a34pretty(x.date)):'Date not set',`royalNavigate('social','${x.id}')`,x.theme==='Christmas'?'emerald':'')).join('');
+ const archive=groups.past.length?`<details class="royal-past-events" data-royal-keep="celebration-archive"><summary><span>Past celebrations</span><span class="royal-past-count">${groups.past.length}</span></summary><div class="royal-past-list">${groups.past.map(x=>`<button type="button" class="royal-past-row" onclick="royalNavigate('social','${x.id}')"><span><b>${rxE(x.title)}</b><small>${rxE(a34pretty(x.date))}</small></span><span aria-hidden="true" class="royal-past-chevron">›</span></button>`).join('')}</div></details>`:'';
+ return `<div class="royal-celebration-list" data-royal-list-day="${today}">${upcoming||'<p class="royal-no-upcoming">No upcoming celebrations yet.</p>'}${archive}</div>`;
+}
+const royalTravelDoorBase=travelSection;travelSection=function(){if(travelActive)return rxTravelBase();if(royalDestination==='travel')return `<button class="btn secondary" onclick="royalNavigate('')">← Adventures & Celebrations</button>`+rxTravelBase();if(royalDestination!=='social')return `<div class="royal-doors">${royalDoor('✈️ Adventures & Travel Vault','Collect passport stamps, not excuses.',"royalNavigate('travel')",'ocean')}${royalDoor('🥂 The Royal Social Society','Host like royalty. Plan like a boss.',"royalNavigate('social')")}</div>`;let d=new DOMParser().parseFromString(rxSocialHtml(),'text/html'),events=[...d.querySelectorAll('.royal-event')],sorted=rxEvents().slice().sort((a,b)=>a.date.localeCompare(b.date)),idx=sorted.findIndex(e=>e.id===royalSelectedEvent),e=sorted[idx];if(!e)return `<div class="royal-page"><button class="btn secondary" onclick="royalNavigate('')">← Adventures & Celebrations</button><div class="royal-door"><small>THE ART OF CELEBRATING</small><strong>The Royal Social Society</strong><small>Host like royalty. Plan like a boss.</small></div><button class="btn" onclick="rxEventEdit()">+ Plan a celebration</button>${royalCelebrationList(sorted)}</div>`;let el=events[idx];el.open=true;royalDressEvent(el,e,d);[...el.querySelectorAll('.royal-modules>details')].forEach((m,i)=>m.dataset.royalKeep='event-'+e.id+'-'+i);return `<div class="royal-page"><button class="btn secondary" onclick="royalNavigate('social')">← Royal Social Society</button><div class="royal-door ${royalTheme(e.theme)}"><small>🥂 ${rxE(e.theme||'Royal celebration')}</small><strong>${rxE(e.title)}</strong><b>${rxE(a34pretty(e.date))}</b><small>${royalTagline(e.theme)}</small></div>${el.outerHTML}</div>`};
 const royalRenderKeep=render;render=function(...args){let page=document.querySelector('.royal-page'),keys=page?[...page.querySelectorAll('[data-royal-keep][open]')].map(x=>x.dataset.royalKeep):[],y=window.scrollY;let out=royalRenderKeep(...args);if(page&&document.querySelector('.royal-page')){document.querySelectorAll('[data-royal-keep]').forEach(x=>{if(keys.includes(x.dataset.royalKeep))x.open=true});window.scrollTo(0,y)}return out};
 </script>
 
@@ -9960,11 +9971,17 @@ function dateLabel(date){
  const x=new Date(date+'T12:00:00');return Number.isNaN(x.getTime())?String(date):x.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});
 }
 function timeLabel(time){if(!time)return '';try{return rxTimelineClock(time)||time}catch{return time}}
+// Sort the display, not the stored array: Edit and completion must retain their original task index.
+function rtPrepChronological(rows){
+ const date=t=>/^\d{4}-\d{2}-\d{2}$/.test(t.date||'')?t.date:'9999-99-99';
+ const time=t=>/^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(t.time||'')?(t.time.length===5?t.time+':00':t.time):'99:99:99';
+ return rows.map((t,i)=>({t,i})).sort((a,b)=>date(a.t).localeCompare(date(b.t))||time(a.t).localeCompare(time(b.t))||a.i-b.i);
+}
 function prepContent(e){
  let rows=Array.isArray(e.prep)?e.prep:[],done=rows.filter(t=>t.done).length,a=arg(e.id);
  return '<div class="rt-prep-tools"><span><b>'+done+' of '+rows.length+'</b> complete</span><button type="button" class="btn" onclick="rxPrep('+a+')">+ Task</button></div>'+
  '<progress class="rt-progress" max="'+Math.max(1,rows.length)+'" value="'+done+'" aria-label="Preparation progress"></progress>'+
- (rows.length?'<div class="rt-prep-list">'+rows.map((t,i)=>
+ (rows.length?'<div class="rt-prep-list">'+rtPrepChronological(rows).map(({t,i})=>
  '<div class="rt-prep-row'+(t.done?' rt-done':'')+'"><label class="rt-prep-check"><input type="checkbox" '+(t.done?'checked ':'')+'onchange="rtTogglePrep('+a+','+i+',this.checked)"><span class="rt-prep-copy"><span class="rt-task-title">'+esc(t.title||'Untitled task')+'</span><span class="rt-task-date">'+esc(dateLabel(t.date))+(t.time?' · '+esc(timeLabel(t.time)):'')+'</span></span></label><button type="button" class="btn secondary rt-edit" aria-label="Edit task '+esc(t.title||'')+'" onclick="rxPrep('+a+','+i+')">Edit</button></div>').join('')+'</div>':'<p class="rt-empty">No preparation tasks yet.</p>');
 }
 function dishContent(e,dish,i){
@@ -10800,4 +10817,24 @@ dialog.jar-year-dialog[open]{display:flex!important;flex-direction:column!import
 .r32menu .rf-day>.rf-actions>button.btn:only-child{grid-column:1/-1!important}
 @media(max-width:320px){.r32menu .rf-day>.rf-actions{grid-template-columns:minmax(0,1fr)!important}}
 </style>
+<style id="queen-celebration-archive">
+.royal-celebration-list{display:grid;gap:12px;min-width:0}
+.royal-past-events{background:#f5f0f6;border:1px solid #d4c5d9;border-radius:18px;padding:0;min-width:0;margin:4px 0 0;color:#45324f}
+.royal-past-events>summary{display:flex;align-items:center;gap:9px;padding:15px 14px;cursor:pointer;list-style:none;font-weight:750;min-height:44px;box-sizing:border-box;line-height:1.3}
+.royal-past-events>summary::-webkit-details-marker{display:none}
+.royal-past-events>summary::before{content:'▸';font-size:1.1em;color:#74516d}
+.royal-past-events[open]>summary::before{content:'▾'}
+.royal-past-count{margin-left:auto;flex:none;padding:3px 10px;border-radius:999px;background:#e6dbe9;color:#4c3657;font-size:.84em}
+.royal-past-list{display:grid;gap:7px;padding:0 10px 10px}
+.royal-past-row{display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:left;background:#fff!important;color:#45324f!important;border:1px solid #e1d5e4;border-radius:12px;min-width:0;width:100%;min-height:44px;padding:11px 12px;box-sizing:border-box;white-space:normal;cursor:pointer}
+.royal-past-row>span:first-child{min-width:0;overflow-wrap:anywhere}
+.royal-past-row b,.royal-past-row small{display:block;line-height:1.35;color:inherit!important}
+.royal-past-row small{font-weight:500;color:#725c79!important;margin-top:3px}
+.royal-past-chevron{font-size:1.3em;flex:none}
+.royal-no-upcoming{text-align:center;margin:6px 0;color:#536f78}
+</style>
+<script id="queen-celebration-archive-refresh">
+(()=>{function refresh(){const list=document.querySelector('.royal-celebration-list[data-royal-list-day]');if(list&&list.dataset.royalListDay!==tcToday()&&!document.querySelector('dialog[open]')&&!document.hidden)render();}
+document.addEventListener('visibilitychange',refresh);window.addEventListener('focus',refresh);setInterval(refresh,60000);})();
+</script>
 </body></html>
